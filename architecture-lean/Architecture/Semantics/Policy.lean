@@ -1,0 +1,306 @@
+import Std
+import Lean.Data.Json
+import Architecture.Semantics.Validation
+import Architecture.Semantics.Modules
+import Architecture.Semantics.Contracts
+import Architecture.Semantics.Deployment
+import Architecture.Semantics.Security
+import Architecture.Semantics.Quantitative
+import Architecture.Semantics.Governance
+import Architecture.Semantics.Weighted
+import Architecture.Semantics.Diagnostics
+import Architecture.Semantics.TradeReport
+
+namespace Architecture
+
+open Lean
+
+inductive CoverageMetric where
+  | components
+  | goals
+  | scenarios
+  | decisions
+  | componentZones
+  | componentClearances
+  | storeClassifications
+  | scenarioThresholds
+  | modules
+  | lifecycle
+  | replicaPolicies
+  deriving DecidableEq, Repr, Inhabited, ToJson, FromJson
+
+structure CoverageShortfall where
+  metric : CoverageMetric
+  required : Nat
+  actual : Nat
+  deriving DecidableEq, Repr, Inhabited, ToJson, FromJson
+
+/-- Configurable policy on top of the kernel and validation checks. -/
+structure PolicyProfile where
+  requireOwnerPrincipals : Bool := true
+  requireDecisionRecords : Bool := false
+  requireDecisionLinks : Bool := false
+  requireNoCrossOwnerReads : Bool := false
+  requireModulePolicy : Bool := false
+  forbidSelfConnectors : Bool := false
+  requireConnectorContracts : Bool := false
+  requireDeploymentDomains : Bool := false
+  requireSecurityPolicy : Bool := false
+  requireQuantitativeTargets : Bool := false
+  rejectExpiredWaivers : Bool := true
+  rejectRetiredInUse : Bool := true
+  rejectDeprecatedWithoutReplacement : Bool := false
+  rejectIncompleteMigrations : Bool := false
+  requireOptionVariants : Bool := false
+  requireModuleCoverage : Bool := false
+  requireLifecycleCoverage : Bool := false
+  minComponents : Nat := 0
+  minGoals : Nat := 0
+  minScenarios : Nat := 0
+  minDecisions : Nat := 0
+  minTradeOptions : Nat := 0
+  deriving DecidableEq, Repr, Inhabited, ToJson, FromJson
+
+/-- Only minimal hygiene: optional owner-principal, waiver and retirement checks off. -/
+def PolicyProfile.minimal : PolicyProfile where
+  requireOwnerPrincipals := false
+  rejectExpiredWaivers := false
+  rejectRetiredInUse := false
+
+/-- Practical default: declared principals, decision records/links, module
+policy, and retired/expired hygiene. -/
+def PolicyProfile.standard : PolicyProfile where
+  requireOwnerPrincipals := true
+  requireDecisionRecords := true
+  requireDecisionLinks := true
+  requireModulePolicy := true
+  rejectExpiredWaivers := true
+  rejectRetiredInUse := true
+  minComponents := 1
+  minGoals := 1
+  minScenarios := 1
+
+/-- All policy checks enabled, including contracts, deployment domains,
+security, quantitative thresholds, and architecture variants for options. -/
+def PolicyProfile.strict : PolicyProfile where
+  requireOwnerPrincipals := true
+  requireDecisionRecords := true
+  requireDecisionLinks := true
+  requireNoCrossOwnerReads := true
+  requireModulePolicy := true
+  forbidSelfConnectors := true
+  requireConnectorContracts := true
+  requireDeploymentDomains := true
+  requireSecurityPolicy := true
+  requireQuantitativeTargets := true
+  rejectExpiredWaivers := true
+  rejectRetiredInUse := true
+  rejectDeprecatedWithoutReplacement := true
+  rejectIncompleteMigrations := true
+  requireOptionVariants := true
+  requireModuleCoverage := true
+  requireLifecycleCoverage := true
+  minComponents := 1
+  minGoals := 1
+  minScenarios := 1
+  minDecisions := 1
+  minTradeOptions := 2
+
+inductive PolicyViolation where
+  | ownerNotPrincipal (entry : OwnerOf)
+  | missingDecisionRecord (decision : Id)
+  | missingDecisionLink (decision : Id)
+  | expiredWaiver (waiver : Id)
+  | retiredComponentInUse (component : Id)
+  | deprecatedWithoutReplacement (component : Id)
+  | incompleteMigration (migration : Id)
+  | crossOwnerReadIssue (reader : Id) (store : Id) (owner : Id)
+  | layerViolation (dependency : ModuleDependency)
+  | dependencyCycle (module_ : Id)
+  | missingPortContract (connector : Id)
+  | incompatiblePortContract (connector : Id)
+  | replicaDeficit (component : Id)
+  | separationViolation (requirement : SeparationRequirement)
+  | unitMissingEnvironment (unit : Id)
+  | unitMissingFailureDomain (unit : Id)
+  | dataAccessViolation (violation : DataAccessViolation)
+  | unauthorizedCrossZone (connector : Id)
+  | thresholdIssue (issue : ThresholdIssue)
+  | selfConnector (connector : Id)
+  | coverageShortfall (shortfall : CoverageShortfall)
+  deriving DecidableEq, Repr, Inhabited, ToJson, FromJson
+
+def coverageCheck (metric : CoverageMetric) (required actual : Nat) :
+    List PolicyViolation :=
+  if actual < required then
+    [.coverageShortfall ⟨metric, required, actual⟩]
+  else []
+
+def architectureCoverageViolations (P : PolicyProfile) (A : Architecture) :
+    List PolicyViolation :=
+  coverageCheck .components P.minComponents A.components.length ++
+  coverageCheck .goals P.minGoals A.goals.length ++
+  coverageCheck .scenarios P.minScenarios A.scenarios.length ++
+  coverageCheck .decisions P.minDecisions A.decisions.length
+
+/-- Compute all policy violations for a profile; kernel violations live in
+`architectureValidationProblems` and diagnostics. -/
+def policyViolations (P : PolicyProfile) (A : Architecture) : List PolicyViolation :=
+  (if P.requireOwnerPrincipals then
+      (ownerPrincipalViolations A).map .ownerNotPrincipal else []) ++
+  (if P.requireDecisionRecords then
+      (missingDecisionRecords A).map .missingDecisionRecord else []) ++
+  (if P.requireDecisionLinks then
+      (missingDecisionLinks A).map .missingDecisionLink else []) ++
+  (if P.requireNoCrossOwnerReads then
+      (crossOwnerReads A).filterMap (fun i =>
+        match i with
+        | .crossOwnerRead r s o => some (.crossOwnerReadIssue r s o)
+        | _ => none)
+   else []) ++
+  (if P.rejectExpiredWaivers then
+      (expiredWaivers A).map .expiredWaiver else []) ++
+  (if P.rejectRetiredInUse then
+      (retiredComponentsInUse A).map .retiredComponentInUse else []) ++
+  (if P.rejectDeprecatedWithoutReplacement then
+      (deprecatedWithoutReplacement A).map .deprecatedWithoutReplacement else []) ++
+  (if P.rejectIncompleteMigrations then
+      (incompleteMigrations A).map .incompleteMigration else []) ++
+  (if P.requireModulePolicy then
+      (layerViolations A).map .layerViolation ++
+      (cyclicModules A).map .dependencyCycle else []) ++
+  (if P.forbidSelfConnectors then
+      (selfConnectors A).map .selfConnector else []) ++
+  (if P.requireConnectorContracts then
+      (missingContractConnectors A).map .missingPortContract ++
+      (incompatibleContractConnectors A).map .incompatiblePortContract else []) ++
+  (if P.requireDeploymentDomains then
+      (replicaDeficits A).map .replicaDeficit ++
+      (separationViolations A).map .separationViolation ++
+      (unitsMissingEnvironment A).map .unitMissingEnvironment ++
+      (unitsMissingFailureDomain A).map .unitMissingFailureDomain else []) ++
+  (if P.requireSecurityPolicy then
+      (dataAccessViolations A).map .dataAccessViolation ++
+      (unauthorizedCrossZoneConnectors A).map .unauthorizedCrossZone else []) ++
+  (if P.requireQuantitativeTargets then
+      (quantitativeIssues A).map .thresholdIssue ++
+      coverageCheck .scenarioThresholds A.scenarios.length
+        A.scenarioThresholds.length
+   else []) ++
+  (if P.requireDeploymentDomains then
+      coverageCheck .replicaPolicies A.components.length
+        A.replicaPolicies.length
+   else []) ++
+  (if P.requireSecurityPolicy then
+      coverageCheck .componentZones A.components.length A.componentZones.length ++
+      coverageCheck .componentClearances A.components.length
+        A.componentClearances.length ++
+      coverageCheck .storeClassifications A.stores.length
+        A.dataClassifications.length
+   else []) ++
+  (if P.requireModuleCoverage then
+      coverageCheck .modules 1 A.modules.length else []) ++
+  (if P.requireLifecycleCoverage then
+      coverageCheck .lifecycle A.components.length A.lifecycle.length else []) ++
+  architectureCoverageViolations P A
+
+def problemListOk {α : Type} (xs : List α) : Bool := xs.isEmpty
+
+theorem problemListOk_eq_true_iff {α : Type} (xs : List α) :
+    problemListOk xs = true ↔ xs = [] := by
+  simp [problemListOk]
+
+/-- Human-readable architecture gate report with explicit layer outputs. -/
+structure ArchitectureGateReport where
+  profile : PolicyProfile
+  architectureValid : Bool
+  kernelOk : Bool
+  aligned : Bool
+  archOk : Bool
+  validationProblems : List ValidationProblem
+  diagnosticIssues : List Issue
+  invalidAssessments : List Assessment
+  policyViolations : List PolicyViolation
+  accepted : Bool
+  deriving DecidableEq, Repr, Inhabited, ToJson, FromJson
+
+def gateReport (P : PolicyProfile) (A : Architecture) : ArchitectureGateReport :=
+  let problems := architectureValidationProblems A
+  let pvs := policyViolations P A
+  { profile := P
+    architectureValid := problemListOk problems
+    kernelOk := kernelOk A
+    aligned := allGoalsSatisfied A
+    archOk := archOk A
+    validationProblems := problems
+    diagnosticIssues := diagnosticIssues A
+    invalidAssessments := invalidAssessments A
+    policyViolations := pvs
+    accepted := problemListOk problems && archOk A && problemListOk pvs }
+
+theorem gateReport_accepted_iff (P : PolicyProfile) (A : Architecture) :
+    (gateReport P A).accepted = true ↔
+      architectureValid A = true ∧ archOk A = true ∧
+        policyViolations P A = [] := by
+  simp [gateReport, architectureValid, problemListOk, and_assoc]
+
+def variantCoverageProblems (P : PolicyProfile) (S : TradeStudy) :
+    List TradeStudyProblem :=
+  if P.requireOptionVariants then
+    if S.variants.isEmpty then
+      (S.options.map DesignOption.id).map .missingVariant
+    else []
+  else []
+
+/-- Gate report for a trade study, including weighted robustness outputs and
+optional architecture-variant coverage. -/
+structure TradeStudyGateReport where
+  profile : PolicyProfile
+  problems : List TradeStudyProblem
+  wellFormed : Bool
+  report : TradeReport
+  weightedFrontier : List Id
+  weightedChosenDominatedBy : List Id
+  accepted : Bool
+  deriving DecidableEq, Repr, Inhabited, ToJson, FromJson
+
+def optionCoverageProblems (P : PolicyProfile) (S : TradeStudy) :
+    List TradeStudyProblem :=
+  if S.options.length < P.minTradeOptions then
+    [.optionCoverageShortfall P.minTradeOptions S.options.length]
+  else []
+
+def tradeStudyPolicyProblems (P : PolicyProfile) (S : TradeStudy) :
+    List TradeStudyProblem :=
+  variantCoverageProblems P S ++ optionCoverageProblems P S
+
+def tradeStudyGateReport (P : PolicyProfile) (S : TradeStudy) :
+    TradeStudyGateReport :=
+  let problems := tradeStudyProblems S ++ tradeStudyPolicyProblems P S
+  { profile := P
+    problems := problems
+    wellFormed := problemListOk problems
+    report := analyzeTradeStudy S
+    weightedFrontier := weightedFrontier S
+    weightedChosenDominatedBy := weightedChosenDominatedBy S
+    accepted := problemListOk problems }
+
+theorem variantCoverageProblems_nil_iff (P : PolicyProfile) (S : TradeStudy) :
+    variantCoverageProblems P S = [] ↔
+      (P.requireOptionVariants = true → S.options ≠ [] → S.variants ≠ []) := by
+  unfold variantCoverageProblems
+  by_cases hreq : P.requireOptionVariants = true
+  · by_cases hv : S.variants = []
+    · simp [hreq, hv]
+    · simp [hreq, hv]
+  · have hfalse : P.requireOptionVariants = false := by
+      cases hp : P.requireOptionVariants <;> simp_all
+    simp [hfalse]
+
+theorem tradeStudyGateReport_accepted_iff (P : PolicyProfile) (S : TradeStudy) :
+    (tradeStudyGateReport P S).accepted = true ↔
+      tradeStudyProblems S = [] ∧ tradeStudyPolicyProblems P S = [] := by
+  unfold tradeStudyGateReport
+  rw [problemListOk_eq_true_iff, List.append_eq_nil_iff]
+
+end Architecture

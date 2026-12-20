@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Verifiable Architecture logo">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#04070B"/><stop offset="1" stop-color="#09131A"/>
+    </linearGradient>
+    <linearGradient id="neon" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#39F3FF"/><stop offset="1" stop-color="#BEFF3C"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0 H0 V32" fill="none" stroke="#12303A" stroke-width="1"/>
+      <circle cx="32" cy="32" r="1.4" fill="#2D5966" opacity="0.55"/>
+    </pattern>
+  </defs>
+  <rect width="512" height="512" rx="48" fill="url(#bg)"/>
+  <rect x="16" y="16" width="480" height="480" rx="36" fill="url(#grid)" opacity="0.68"/>
+  <g fill="none" stroke="#2C5A66" stroke-width="1.5">
+    <path d="M34 78 V34 H78"/><path d="M434 34 H478 V78"/>
+    <path d="M478 434 H434 V478"/><path d="M78 478 H34 V434"/>
+  </g>
+  <g stroke="#5FE9F2" stroke-width="1.2" opacity="0.55">
+    <path d="M256 52 V78 M256 434 V460 M52 256 H78 M434 256 H460"/>
+    <path d="M168 168 h10 v10 h-10 z M334 168 h10 v10 h-10 z M168 334 h10 v10 h-10 z M334 334 h10 v10 h-10 z" fill="none"/>
+  </g>
+  <g fill="none" stroke-linecap="square" stroke-linejoin="miter">
+    <path d="M256 88 L112 420 H180 L256 238 L332 420 H400 Z" stroke="#133B45" stroke-width="34"/>
+    <path d="M256 88 L112 420 M256 88 L400 420 M172 338 H340" stroke="url(#neon)" stroke-width="13"/>
+    <path d="M256 150 L200 278 M256 150 L312 278" stroke="#39F3FF" stroke-width="3.5" opacity="0.8"/>
+    <path d="M154 392 H358" stroke="#BEFF3C" stroke-width="4" opacity="0.9"/>
+    <path d="M212 338 H300" stroke="#BEFF3C" stroke-width="8"/>
+  </g>
+  <g fill="#05090D" stroke="#39F3FF" stroke-width="3.5">
+    <rect x="241" y="73" width="30" height="30"/>
+    <rect x="97" y="405" width="30" height="30"/>
+    <rect x="385" y="405" width="30" height="30"/>
+    <rect x="197" y="323" width="30" height="30"/>
+  </g>
+  <g fill="#BEFF3C">
+    <rect x="250" y="82" width="12" height="12"/>
+    <rect x="106" y="414" width="12" height="12"/>
+    <rect x="394" y="414" width="12" height="12"/>
+  </g>
+</svg>

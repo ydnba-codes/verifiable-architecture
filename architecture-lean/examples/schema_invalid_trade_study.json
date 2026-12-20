@@ -1,0 +1,15 @@
+{
+  "options": [
+    {
+      "id": "a",
+      "satisfies": [
+        "g"
+      ]
+    },
+    {
+      "id": "b",
+      "satisfies": []
+    }
+  ],
+  "chosen": "a"
+}

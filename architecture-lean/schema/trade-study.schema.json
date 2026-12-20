@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "trade-study.schema.json",
+  "title": "Verifiable Architecture v1.0 \u2014 TradeStudy",
+  "description": "JSON encoding of a TradeStudy. architecture is required; omitted optional object fields are defaulted. Nested architecture objects inside an existing trade study or variant receive architecture defaults, but required variant optionId/architecture fields must be present.",
+  "type": "object",
+  "required": [
+    "architecture"
+  ],
+  "properties": {
+    "architecture": {
+      "$ref": "architecture.schema.json"
+    },
+    "options": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/DesignOption"
+      }
+    },
+    "chosen": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "goalWeights": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/GoalWeight"
+      }
+    },
+    "weightedOptions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/WeightedOption"
+      }
+    },
+    "variants": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/OptionVariant"
+      }
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "DesignOption": {
+      "type": "object",
+      "required": [
+        "id",
+        "satisfies"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "satisfies": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "GoalWeight": {
+      "type": "object",
+      "required": [
+        "goal",
+        "weight"
+      ],
+      "properties": {
+        "goal": {
+          "type": "string"
+        },
+        "weight": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "PartialScore": {
+      "type": "object",
+      "required": [
+        "goal",
+        "low",
+        "high"
+      ],
+      "properties": {
+        "goal": {
+          "type": "string"
+        },
+        "low": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "high": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "WeightedOption": {
+      "type": "object",
+      "required": [
+        "optionId",
+        "scores"
+      ],
+      "properties": {
+        "optionId": {
+          "type": "string"
+        },
+        "scores": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PartialScore"
+          }
+        }
+      }
+    },
+    "OptionVariant": {
+      "type": "object",
+      "required": [
+        "optionId",
+        "architecture"
+      ],
+      "properties": {
+        "optionId": {
+          "type": "string"
+        },
+        "architecture": {
+          "$ref": "architecture.schema.json"
+        }
+      }
+    }
+  }
+}

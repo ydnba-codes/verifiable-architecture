@@ -1,0 +1,7 @@
+architecture-lean/.lake/
+__pycache__/
+*.pyc
+.DS_Store
+.idea/
+.vscode/
+software-architecture-field-guide/

@@ -1,0 +1,17 @@
+{
+  "components": ["web"],
+  "componentOwners": [{"subject": "web", "owner": "team"}],
+  "ports": [{"id": "p", "owner": "web", "direction": "provided"}],
+  "stores": [],
+  "deploymentUnits": ["u"],
+  "placements": [{"component": "web", "unit": "u"}],
+  "goals": [{"id": "g", "priority": "critical"}],
+  "goalOwners": [{"subject": "g", "owner": "team"}],
+  "scenarios": [{"id": "s", "goal": "g"}],
+  "fitnessFunctions": [{"id": "f", "scenario": "s", "kind": "test"}],
+  "assessments": [{"scenario": "s", "verdict": "pass", "source": "src", "artifactVersion": 1, "recordedAt": 5}],
+  "principals": [{"id": "team", "kind": "team"}],
+  "evidenceSources": [{"id": "src", "kind": "test"}],
+  "modelVersion": 1,
+  "asOf": 10
+}

@@ -1,0 +1,14 @@
+name = "architecture"
+version = "1.0.0"
+defaultTargets = ["Architecture"]
+
+[[lean_lib]]
+name = "Architecture"
+
+[[lean_exe]]
+name = "architecture-demo"
+root = "Main"
+
+[[lean_exe]]
+name = "architecture-check"
+root = "CheckMain"

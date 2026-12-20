@@ -1,0 +1,1648 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "architecture.schema.json",
+  "title": "Verifiable Architecture v1.0 \u2014 Architecture",
+  "description": "JSON encoding of the Architecture model. Top-level fields with defaults may be omitted and are filled by the CLI before decoding. Only optional fields of Assessment (expiresAt, observed) and LifecycleRecord (replacedBy) are templated; required fields must be present.",
+  "type": "object",
+  "properties": {
+    "components": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "componentOwners": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "subject",
+          "owner"
+        ],
+        "properties": {
+          "subject": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "ports": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "owner",
+          "direction"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "direction": {
+            "enum": [
+              "provided",
+              "required"
+            ]
+          }
+        }
+      }
+    },
+    "connectors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "client",
+          "server",
+          "mode"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "client": {
+            "type": "string"
+          },
+          "server": {
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "sync",
+              "async"
+            ]
+          }
+        }
+      }
+    },
+    "stores": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "storeOwners": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "subject",
+          "owner"
+        ],
+        "properties": {
+          "subject": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "writes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "writer",
+          "store"
+        ],
+        "properties": {
+          "writer": {
+            "type": "string"
+          },
+          "store": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "reads": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "reader",
+          "store"
+        ],
+        "properties": {
+          "reader": {
+            "type": "string"
+          },
+          "store": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "deploymentUnits": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "placements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "component",
+          "unit"
+        ],
+        "properties": {
+          "component": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "goals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "priority"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "priority": {
+            "enum": [
+              "critical",
+              "important",
+              "optional"
+            ]
+          }
+        }
+      }
+    },
+    "goalOwners": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "subject",
+          "owner"
+        ],
+        "properties": {
+          "subject": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "scenarios": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "goal"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "goal": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "fitnessFunctions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "scenario",
+          "kind"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "scenario": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "test",
+              "monitor",
+              "review",
+              "proof",
+              "analysis"
+            ]
+          }
+        }
+      }
+    },
+    "assessments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "scenario",
+          "verdict",
+          "source",
+          "artifactVersion",
+          "recordedAt"
+        ],
+        "properties": {
+          "scenario": {
+            "type": "string"
+          },
+          "verdict": {
+            "enum": [
+              "pass",
+              "fail",
+              "unknown"
+            ]
+          },
+          "source": {
+            "type": "string"
+          },
+          "artifactVersion": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "recordedAt": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "expiresAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "observed": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "decisions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "decisionOwners": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "subject",
+          "owner"
+        ],
+        "properties": {
+          "subject": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "principals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "team",
+              "role",
+              "person",
+              "external"
+            ]
+          }
+        }
+      }
+    },
+    "modules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "moduleDependencies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "source",
+          "target"
+        ],
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "layers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "rank"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "rank": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "moduleLayers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "module_",
+          "layer"
+        ],
+        "properties": {
+          "module_": {
+            "type": "string"
+          },
+          "layer": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "portContracts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "port",
+          "name",
+          "major",
+          "minor"
+        ],
+        "properties": {
+          "port": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "major": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "minor": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "environments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "development",
+              "staging",
+              "production"
+            ]
+          }
+        }
+      }
+    },
+    "environmentUnits": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "unit",
+          "environment"
+        ],
+        "properties": {
+          "unit": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "failureDomains": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "region",
+              "zone",
+              "node",
+              "cluster"
+            ]
+          }
+        }
+      }
+    },
+    "unitDomains": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "unit",
+          "domain"
+        ],
+        "properties": {
+          "unit": {
+            "type": "string"
+          },
+          "domain": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "replicaPolicies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "component",
+          "minReplicas"
+        ],
+        "properties": {
+          "component": {
+            "type": "string"
+          },
+          "minReplicas": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "separationRequirements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "first",
+          "second",
+          "kind"
+        ],
+        "properties": {
+          "first": {
+            "type": "string"
+          },
+          "second": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "differentUnits",
+              "differentDomains"
+            ]
+          }
+        }
+      }
+    },
+    "trustZones": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "trustLevel"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "trustLevel": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "componentZones": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "component",
+          "zone"
+        ],
+        "properties": {
+          "component": {
+            "type": "string"
+          },
+          "zone": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "dataClassifications": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "store",
+          "classification"
+        ],
+        "properties": {
+          "store": {
+            "type": "string"
+          },
+          "classification": {
+            "enum": [
+              "publicData",
+              "internalData",
+              "confidentialData",
+              "restrictedData"
+            ]
+          }
+        }
+      }
+    },
+    "componentClearances": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "component",
+          "clearance"
+        ],
+        "properties": {
+          "component": {
+            "type": "string"
+          },
+          "clearance": {
+            "enum": [
+              "publicData",
+              "internalData",
+              "confidentialData",
+              "restrictedData"
+            ]
+          }
+        }
+      }
+    },
+    "zoneGateways": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "connector",
+          "approved"
+        ],
+        "properties": {
+          "connector": {
+            "type": "string"
+          },
+          "approved": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "scenarioThresholds": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "scenario",
+          "unit",
+          "op",
+          "target"
+        ],
+        "properties": {
+          "scenario": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "op": {
+            "enum": [
+              "atLeast",
+              "atMost",
+              "equal"
+            ]
+          },
+          "target": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "evidenceSources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "test",
+              "monitor",
+              "review",
+              "proof",
+              "analysis",
+              "manual"
+            ]
+          }
+        }
+      }
+    },
+    "modelVersion": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "asOf": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "decisionRecords": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "decision",
+          "status",
+          "rationale"
+        ],
+        "properties": {
+          "decision": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "proposed",
+              "accepted",
+              "superseded",
+              "rejected"
+            ]
+          },
+          "rationale": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "decisionLinks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "decision",
+          "target",
+          "targetKind"
+        ],
+        "properties": {
+          "decision": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "targetKind": {
+            "enum": [
+              "component",
+              "goal",
+              "store",
+              "module_",
+              "scenario"
+            ]
+          }
+        }
+      }
+    },
+    "lifecycle": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "component",
+          "state",
+          "since"
+        ],
+        "properties": {
+          "component": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "experimental",
+              "active",
+              "deprecated",
+              "retired"
+            ]
+          },
+          "since": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "replacedBy": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "migrations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "fromComponent",
+          "toComponent",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "fromComponent": {
+            "type": "string"
+          },
+          "toComponent": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "planned",
+              "inProgress",
+              "complete",
+              "rolledBack"
+            ]
+          }
+        }
+      }
+    },
+    "waivers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "subject",
+          "owner",
+          "reason",
+          "expiresAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "OwnerOf": {
+      "type": "object",
+      "required": [
+        "subject",
+        "owner"
+      ],
+      "properties": {
+        "subject": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string"
+        }
+      }
+    },
+    "Port": {
+      "type": "object",
+      "required": [
+        "id",
+        "owner",
+        "direction"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string"
+        },
+        "direction": {
+          "enum": [
+            "provided",
+            "required"
+          ]
+        }
+      }
+    },
+    "Connector": {
+      "type": "object",
+      "required": [
+        "id",
+        "client",
+        "server",
+        "mode"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "client": {
+          "type": "string"
+        },
+        "server": {
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "sync",
+            "async"
+          ]
+        }
+      }
+    },
+    "DataStore": {
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      }
+    },
+    "WriteAccess": {
+      "type": "object",
+      "required": [
+        "writer",
+        "store"
+      ],
+      "properties": {
+        "writer": {
+          "type": "string"
+        },
+        "store": {
+          "type": "string"
+        }
+      }
+    },
+    "ReadAccess": {
+      "type": "object",
+      "required": [
+        "reader",
+        "store"
+      ],
+      "properties": {
+        "reader": {
+          "type": "string"
+        },
+        "store": {
+          "type": "string"
+        }
+      }
+    },
+    "Placement": {
+      "type": "object",
+      "required": [
+        "component",
+        "unit"
+      ],
+      "properties": {
+        "component": {
+          "type": "string"
+        },
+        "unit": {
+          "type": "string"
+        }
+      }
+    },
+    "Goal": {
+      "type": "object",
+      "required": [
+        "id",
+        "priority"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "priority": {
+          "enum": [
+            "critical",
+            "important",
+            "optional"
+          ]
+        }
+      }
+    },
+    "Scenario": {
+      "type": "object",
+      "required": [
+        "id",
+        "goal"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "goal": {
+          "type": "string"
+        }
+      }
+    },
+    "FitnessFunction": {
+      "type": "object",
+      "required": [
+        "id",
+        "scenario",
+        "kind"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "scenario": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "test",
+            "monitor",
+            "review",
+            "proof",
+            "analysis"
+          ]
+        }
+      }
+    },
+    "Assessment": {
+      "type": "object",
+      "required": [
+        "scenario",
+        "verdict",
+        "source",
+        "artifactVersion",
+        "recordedAt"
+      ],
+      "properties": {
+        "scenario": {
+          "type": "string"
+        },
+        "verdict": {
+          "enum": [
+            "pass",
+            "fail",
+            "unknown"
+          ]
+        },
+        "source": {
+          "type": "string"
+        },
+        "artifactVersion": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "recordedAt": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "expiresAt": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "observed": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        }
+      }
+    },
+    "Decision": {
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      }
+    },
+    "Principal": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "team",
+            "role",
+            "person",
+            "external"
+          ]
+        }
+      }
+    },
+    "Module": {
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      }
+    },
+    "ModuleDependency": {
+      "type": "object",
+      "required": [
+        "source",
+        "target"
+      ],
+      "properties": {
+        "source": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        }
+      }
+    },
+    "Layer": {
+      "type": "object",
+      "required": [
+        "id",
+        "rank"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "rank": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "ModuleLayer": {
+      "type": "object",
+      "required": [
+        "module_",
+        "layer"
+      ],
+      "properties": {
+        "module_": {
+          "type": "string"
+        },
+        "layer": {
+          "type": "string"
+        }
+      }
+    },
+    "PortContract": {
+      "type": "object",
+      "required": [
+        "port",
+        "name",
+        "major",
+        "minor"
+      ],
+      "properties": {
+        "port": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "major": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "minor": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "Environment": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "development",
+            "staging",
+            "production"
+          ]
+        }
+      }
+    },
+    "EnvironmentUnit": {
+      "type": "object",
+      "required": [
+        "unit",
+        "environment"
+      ],
+      "properties": {
+        "unit": {
+          "type": "string"
+        },
+        "environment": {
+          "type": "string"
+        }
+      }
+    },
+    "FailureDomain": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "region",
+            "zone",
+            "node",
+            "cluster"
+          ]
+        }
+      }
+    },
+    "UnitDomain": {
+      "type": "object",
+      "required": [
+        "unit",
+        "domain"
+      ],
+      "properties": {
+        "unit": {
+          "type": "string"
+        },
+        "domain": {
+          "type": "string"
+        }
+      }
+    },
+    "ComponentReplicaPolicy": {
+      "type": "object",
+      "required": [
+        "component",
+        "minReplicas"
+      ],
+      "properties": {
+        "component": {
+          "type": "string"
+        },
+        "minReplicas": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "SeparationRequirement": {
+      "type": "object",
+      "required": [
+        "first",
+        "second",
+        "kind"
+      ],
+      "properties": {
+        "first": {
+          "type": "string"
+        },
+        "second": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "differentUnits",
+            "differentDomains"
+          ]
+        }
+      }
+    },
+    "TrustZone": {
+      "type": "object",
+      "required": [
+        "id",
+        "trustLevel"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "trustLevel": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "ComponentZone": {
+      "type": "object",
+      "required": [
+        "component",
+        "zone"
+      ],
+      "properties": {
+        "component": {
+          "type": "string"
+        },
+        "zone": {
+          "type": "string"
+        }
+      }
+    },
+    "StoreClassification": {
+      "type": "object",
+      "required": [
+        "store",
+        "classification"
+      ],
+      "properties": {
+        "store": {
+          "type": "string"
+        },
+        "classification": {
+          "enum": [
+            "publicData",
+            "internalData",
+            "confidentialData",
+            "restrictedData"
+          ]
+        }
+      }
+    },
+    "ComponentClearance": {
+      "type": "object",
+      "required": [
+        "component",
+        "clearance"
+      ],
+      "properties": {
+        "component": {
+          "type": "string"
+        },
+        "clearance": {
+          "enum": [
+            "publicData",
+            "internalData",
+            "confidentialData",
+            "restrictedData"
+          ]
+        }
+      }
+    },
+    "ZoneGateway": {
+      "type": "object",
+      "required": [
+        "connector",
+        "approved"
+      ],
+      "properties": {
+        "connector": {
+          "type": "string"
+        },
+        "approved": {
+          "type": "boolean"
+        }
+      }
+    },
+    "ScenarioThreshold": {
+      "type": "object",
+      "required": [
+        "scenario",
+        "unit",
+        "op",
+        "target"
+      ],
+      "properties": {
+        "scenario": {
+          "type": "string"
+        },
+        "unit": {
+          "type": "string"
+        },
+        "op": {
+          "enum": [
+            "atLeast",
+            "atMost",
+            "equal"
+          ]
+        },
+        "target": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "EvidenceSource": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "test",
+            "monitor",
+            "review",
+            "proof",
+            "analysis",
+            "manual"
+          ]
+        }
+      }
+    },
+    "DecisionRecord": {
+      "type": "object",
+      "required": [
+        "decision",
+        "status",
+        "rationale"
+      ],
+      "properties": {
+        "decision": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "proposed",
+            "accepted",
+            "superseded",
+            "rejected"
+          ]
+        },
+        "rationale": {
+          "type": "string"
+        }
+      }
+    },
+    "DecisionLink": {
+      "type": "object",
+      "required": [
+        "decision",
+        "target",
+        "targetKind"
+      ],
+      "properties": {
+        "decision": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        },
+        "targetKind": {
+          "enum": [
+            "component",
+            "goal",
+            "store",
+            "module_",
+            "scenario"
+          ]
+        }
+      }
+    },
+    "LifecycleRecord": {
+      "type": "object",
+      "required": [
+        "component",
+        "state",
+        "since"
+      ],
+      "properties": {
+        "component": {
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "experimental",
+            "active",
+            "deprecated",
+            "retired"
+          ]
+        },
+        "since": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "replacedBy": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "Migration": {
+      "type": "object",
+      "required": [
+        "id",
+        "fromComponent",
+        "toComponent",
+        "status"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "fromComponent": {
+          "type": "string"
+        },
+        "toComponent": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "planned",
+            "inProgress",
+            "complete",
+            "rolledBack"
+          ]
+        }
+      }
+    },
+    "Waiver": {
+      "type": "object",
+      "required": [
+        "id",
+        "subject",
+        "owner",
+        "reason",
+        "expiresAt"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "expiresAt": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "RuntimeObservation": {
+      "type": "object",
+      "required": [
+        "component",
+        "unit",
+        "artifactVersion"
+      ],
+      "properties": {
+        "component": {
+          "type": "string"
+        },
+        "unit": {
+          "type": "string"
+        },
+        "artifactVersion": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}

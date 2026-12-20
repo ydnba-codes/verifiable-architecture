@@ -1,0 +1,71 @@
+{"zoneGateways": [{"connector": "web-to-orders", "approved": true}],
+ "writes": [{"writer": "orders", "store": "orders.db"}],
+ "waivers": [],
+ "unitDomains": [{"unit": "prod-cluster", "domain": "zone-a"}],
+ "trustZones": [{"trustLevel": 0, "id": "edge"}, {"trustLevel": 2, "id": "core"}],
+ "stores": [{"id": "orders.db"}],
+ "storeOwners": [{"subject": "orders.db", "owner": "orders"}],
+ "separationRequirements": [],
+ "scenarios": [{"id": "checkout-latency", "goal": "checkout-correctness"}],
+ "scenarioThresholds":
+ [{"unit": "ms", "target": 150, "scenario": "checkout-latency", "op": "atMost"}],
+ "replicaPolicies":
+ [{"minReplicas": 1, "component": "web"}, {"minReplicas": 1, "component": "orders"}],
+ "reads": [{"store": "orders.db", "reader": "orders"}],
+ "principals":
+ [{"kind": "team", "id": "team-web"},
+  {"kind": "team", "id": "team-orders"},
+  {"kind": "team", "id": "team-compliance"}],
+ "ports":
+ [{"owner": "web", "id": "web.orders.req", "direction": "required"},
+  {"owner": "orders", "id": "orders.api.prov", "direction": "provided"}],
+ "portContracts":
+ [{"port": "web.orders.req", "name": "orders-api", "minor": 1, "major": 1},
+  {"port": "orders.api.prov", "name": "orders-api", "minor": 2, "major": 1}],
+ "placements":
+ [{"unit": "prod-cluster", "component": "web"}, {"unit": "prod-cluster", "component": "orders"}],
+ "modules": [{"id": "web-mod"}, {"id": "orders-mod"}],
+ "moduleLayers":
+ [{"module_": "web-mod", "layer": "application"}, {"module_": "orders-mod", "layer": "domain"}],
+ "moduleDependencies": [{"target": "orders-mod", "source": "web-mod"}],
+ "modelVersion": 1,
+ "migrations": [],
+ "lifecycle":
+ [{"state": "active", "since": 0, "replacedBy": null, "component": "web"},
+  {"state": "active", "since": 0, "replacedBy": null, "component": "orders"}],
+ "layers": [{"rank": 2, "id": "application"}, {"rank": 1, "id": "domain"}],
+ "goals": [{"priority": "critical", "id": "checkout-correctness"}],
+ "goalOwners": [{"subject": "checkout-correctness", "owner": "team-orders"}],
+ "fitnessFunctions":
+ [{"scenario": "checkout-latency", "kind": "test", "id": "ff-checkout-latency"}],
+ "failureDomains": [{"kind": "zone", "id": "zone-a"}],
+ "evidenceSources": [{"kind": "test", "id": "ci-checkout"}],
+ "environments": [{"kind": "production", "id": "prod"}],
+ "environmentUnits": [{"unit": "prod-cluster", "environment": "prod"}],
+ "deploymentUnits": ["prod-cluster"],
+ "decisions": [{"id": "d-sync-checkout"}],
+ "decisionRecords":
+ [{"status": "accepted",
+   "rationale": "Synchronous checkout keeps ordering explicit.",
+   "decision": "d-sync-checkout"}],
+ "decisionOwners": [{"subject": "d-sync-checkout", "owner": "team-orders"}],
+ "decisionLinks": [{"targetKind": "component", "target": "orders", "decision": "d-sync-checkout"}],
+ "dataClassifications": [{"store": "orders.db", "classification": "confidentialData"}],
+ "connectors":
+ [{"server": "orders.api.prov", "mode": "sync", "id": "web-to-orders", "client": "web.orders.req"}],
+ "components": ["web", "orders"],
+ "componentZones": [{"zone": "edge", "component": "web"}, {"zone": "core", "component": "orders"}],
+ "componentOwners":
+ [{"subject": "web", "owner": "team-web"}, {"subject": "orders", "owner": "team-orders"}],
+ "componentClearances":
+ [{"component": "web", "clearance": "publicData"},
+  {"component": "orders", "clearance": "confidentialData"}],
+ "assessments":
+ [{"verdict": "pass",
+   "source": "ci-checkout",
+   "scenario": "checkout-latency",
+   "recordedAt": 50,
+   "observed": 120,
+   "expiresAt": 200,
+   "artifactVersion": 1}],
+ "asOf": 100}

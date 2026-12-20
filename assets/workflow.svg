@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 250" role="img" aria-label="Verifiable Architecture workflow">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#04070B"/><stop offset="1" stop-color="#07141B"/>
+    </linearGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40 0 H0 V40" fill="none" stroke="#12303A" stroke-width="1" opacity="0.55"/>
+    </pattern>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L12 5 L0 10 z" fill="#4F7A85"/></marker>
+  </defs>
+  <rect width="1200" height="250" rx="8" fill="url(#bg)"/>
+  <rect width="1200" height="250" rx="8" fill="url(#grid)"/>
+  <g fill="none" stroke="#244B56" stroke-width="1.4">
+    <path d="M20 48 V20 H48"/><path d="M1152 20 H1180 V48"/>
+    <path d="M1180 202 V230 H1152"/><path d="M48 230 H20 V202"/>
+  </g>
+  <g font-family="Fira Code, JetBrains Mono, IBM Plex Mono, ui-monospace, monospace">
+    <g>
+      <path d="M74 76 H218 L234 92 V180 H74 Z" fill="#060C12" stroke="#17505D" stroke-width="1.5"/>
+      <path d="M74 76 H218 L234 92" fill="none" stroke="#39F3FF" stroke-width="2"/>
+      <text x="94" y="108" fill="#39F3FF" font-size="12">01</text>
+      <text x="94" y="144" fill="#E7F3F6" font-size="21" font-weight="700">MODEL</text>
+    </g>
+    <path d="M242 128 H292" stroke="#4F7A85" stroke-width="2" marker-end="url(#arrow)"/>
+    <g>
+      <path d="M306 76 H450 L466 92 V180 H306 Z" fill="#060C12" stroke="#17505D" stroke-width="1.5"/>
+      <path d="M306 76 H450 L466 92" fill="none" stroke="#39F3FF" stroke-width="2"/>
+      <text x="326" y="108" fill="#39F3FF" font-size="12">02</text>
+      <text x="326" y="144" fill="#E7F3F6" font-size="21" font-weight="700">VALIDATE</text>
+    </g>
+    <path d="M474 128 H524" stroke="#4F7A85" stroke-width="2" marker-end="url(#arrow)"/>
+    <g>
+      <path d="M538 76 H682 L698 92 V180 H538 Z" fill="#060C12" stroke="#17505D" stroke-width="1.5"/>
+      <path d="M538 76 H682 L698 92" fill="none" stroke="#BEFF3C" stroke-width="2"/>
+      <text x="558" y="108" fill="#BEFF3C" font-size="12">03</text>
+      <text x="558" y="144" fill="#E7F3F6" font-size="21" font-weight="700">ANALYZE</text>
+    </g>
+    <path d="M706 128 H756" stroke="#4F7A85" stroke-width="2" marker-end="url(#arrow)"/>
+    <g>
+      <path d="M770 76 H914 L930 92 V180 H770 Z" fill="#060C12" stroke="#17505D" stroke-width="1.5"/>
+      <path d="M770 76 H914 L930 92" fill="none" stroke="#BEFF3C" stroke-width="2"/>
+      <text x="790" y="108" fill="#BEFF3C" font-size="12">04</text>
+      <text x="790" y="144" fill="#E7F3F6" font-size="21" font-weight="700">GATE</text>
+    </g>
+    <path d="M938 128 H988" stroke="#4F7A85" stroke-width="2" marker-end="url(#arrow)"/>
+    <g>
+      <path d="M1002 76 H1126 L1142 92 V180 H1002 Z" fill="#0A1B13" stroke="#5A8A2A" stroke-width="1.5"/>
+      <path d="M1002 76 H1126 L1142 92" fill="none" stroke="#BEFF3C" stroke-width="2"/>
+      <text x="1022" y="108" fill="#BEFF3C" font-size="12">05</text>
+      <text x="1022" y="144" fill="#BEFF3C" font-size="21" font-weight="700">REPORT</text>
+    </g>
+  </g>
+</svg>
