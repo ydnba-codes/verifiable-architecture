@@ -44,16 +44,45 @@ jobs:
       - name: Install pinned elan
         shell: bash
         run: |
-          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/58e8d545e33641f66dbcbd22c4283109e71757be/elan-init.sh -o "$RUNNER_TEMP/elan-init.sh"
           PY="$(command -v python3 || command -v python)"
-          "$PY" - "$RUNNER_TEMP/elan-init.sh" <<'PY'
+          case "${RUNNER_OS}" in
+            Linux)
+              asset="elan-x86_64-unknown-linux-gnu.tar.gz"
+              sum="f81c2e48c1588d4612cd2c8851947898a45ac8d72748a07dff3a5694f1cf589b"
+              ;;
+            macOS)
+              if [ "$(uname -m)" = "arm64" ]; then
+                asset="elan-aarch64-apple-darwin.tar.gz"
+                sum="79f4c33e497cd50864de2388fafff43f7ca98bd27f63847fb6a6b59102ae1fd1"
+              else
+                asset="elan-x86_64-apple-darwin.tar.gz"
+                sum="368755cfc86f382b88427d57bd0bdbd1e2a14cf385e2d331bf5ab79f5975d1f9"
+              fi
+              ;;
+            Windows)
+              asset="elan-x86_64-pc-windows-msvc.zip"
+              sum="c7f5e108bed9f15799b0009a7df2500422f7db0cbad1dee2f3954563536c262a"
+              ;;
+            *) echo "unsupported runner OS: ${RUNNER_OS}" >&2; exit 1 ;;
+          esac
+          curl -fsSL "https://github.com/leanprover/elan/releases/download/v4.1.2/${asset}" -o "$RUNNER_TEMP/${asset}"
+          "$PY" - "$RUNNER_TEMP/${asset}" "$sum" <<'PY'
           import hashlib, pathlib, sys
-          expected = "4bacca9502cb89736fe63d2685abc2947cfbf34dc87673504f1bb4c43eda9264"
           actual = hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest()
-          if actual != expected:
-              raise SystemExit(f"elan installer checksum mismatch: {actual}")
+          if actual != sys.argv[2]:
+              raise SystemExit(f"elan asset checksum mismatch: {actual}")
           PY
-          sh "$RUNNER_TEMP/elan-init.sh" -y --no-modify-path
+          mkdir -p "$RUNNER_TEMP/elan-install"
+          if [ "${RUNNER_OS}" = "Windows" ]; then
+            "$PY" - "$RUNNER_TEMP/${asset}" "$RUNNER_TEMP/elan-install" <<'PY'
+          import sys, zipfile
+          zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])
+          PY
+            "$RUNNER_TEMP/elan-install/elan-init.exe" -y --default-toolchain none --no-modify-path
+          else
+            tar -xzf "$RUNNER_TEMP/${asset}" -C "$RUNNER_TEMP/elan-install"
+            "$RUNNER_TEMP/elan-install/elan-init" -y --default-toolchain none --no-modify-path
+          fi
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
 
       - name: Verify library, docs, schemas, CLI, and reconcile contract

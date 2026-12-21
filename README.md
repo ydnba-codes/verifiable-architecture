@@ -56,9 +56,11 @@ Build from source:
 ```bash
 git clone https://github.com/ydnba-codes/verifiable-architecture.git
 cd verifiable-architecture/architecture-lean
-curl -fsSL https://raw.githubusercontent.com/leanprover/elan/58e8d545e33641f66dbcbd22c4283109e71757be/elan-init.sh -o /tmp/elan-init.sh
-echo "4bacca9502cb89736fe63d2685abc2947cfbf34dc87673504f1bb4c43eda9264  /tmp/elan-init.sh" | sha256sum -c -
-sh /tmp/elan-init.sh -y
+# Pinned elan v4.1.2 asset + checksum (Linux x86_64 example; use .zip on Windows)
+curl -fsSL https://github.com/leanprover/elan/releases/download/v4.1.2/elan-x86_64-unknown-linux-gnu.tar.gz -o /tmp/elan.tar.gz
+echo "f81c2e48c1588d4612cd2c8851947898a45ac8d72748a07dff3a5694f1cf589b  /tmp/elan.tar.gz" | sha256sum -c -
+mkdir -p /tmp/elan-install && tar -xzf /tmp/elan.tar.gz -C /tmp/elan-install
+/tmp/elan-install/elan-init -y --default-toolchain none --no-modify-path
 export PATH="$HOME/.elan/bin:$PATH"
 lake build architecture-check
 ./scripts/verify.sh
