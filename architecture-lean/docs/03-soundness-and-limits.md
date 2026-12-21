@@ -2,7 +2,7 @@
 
 A proof is only useful if you know what it covers. This page separates three things: statements the Lean library actually proves, checks the library computes and tests, and questions that stay outside the model.
 
-The short version is that the kernel, diagnostics, evidence filtering, trade predicates, validation entry points, and gate acceptance have machine-checked guarantees. Independent specification modules now also cover evidence provenance, contracts, quantitative checks, governance, deployment, security, weighted analysis, and runtime reconciliation, each with reflection theorems connecting the executable function to a declarative predicate. The module layer and the validation/policy finding lists still need their own independent specification theorems beyond their tests. The evidence and runtime inputs are supplied by the caller, so the checker can validate their shape and consistency, not their truth.
+The short version is that the kernel, diagnostics, evidence filtering, trade predicates, validation entry points, and gate acceptance have machine-checked guarantees. Independent specification modules now also cover evidence provenance, contracts, quantitative checks, governance, deployment, security, weighted analysis, runtime reconciliation, and module policy, each with reflection theorems connecting the executable function to a declarative predicate. The validation and policy finding lists still need their own independent specification theorems beyond their tests. The evidence and runtime inputs are supplied by the caller, so the checker can validate their shape and consistency, not their truth.
 
 ## What is proved
 
@@ -59,7 +59,7 @@ Evidence provenance is specified by `AssessmentProvenanceSpec`: the source is de
 
 Deployment now uses `EnvironmentOfUnitSpec`, `FailureDomainOfUnitSpec`, `DomainOfComponentSpec`, `DistinctDomainsCount`, `ReplicaDeficitSpec`, `SeparationViolatedSpec`, `UnitMissingEnvironmentSpec`, `UnitMissingFailureDomainSpec`, `ProductionEnvironmentIssueSpec`, and `DeploymentPolicyOkSpec`. The membership lemmas and `deploymentPolicyOk_eq_true_iff` prove the deployment checker matches those definitions.
 
-The remaining semantic layers are total Lean functions with `decide` tests but not yet independent reflection theorems. The module layer checks layer direction and bounded dependency cycles.
+Module policy uses `ModuleLayerLookup`, `LayerRankLookup`, `DependencyLayerViolationSpec`, `CyclicModuleSpec`, `LayerOrderOkSpec`, and `ModulePolicyOkSpec`. The lookup and membership theorems `moduleLayerOf_eq_iff`, `layerRankOf_eq_iff`, `dependencyLayerViolation_eq_true_iff`, `mem_layerViolations_iff`, `hasDependencyCycleFrom_eq_true_iff`, and `mem_cyclicModules_iff` prove the executable checks match those specifications, and `modulePolicyOk_eq_true_iff` gives the policy reflection. The reachability relation `ReachesIn` is a finite walk relation; `hasDependencyCycleFrom_iff_cycle` proves that for declared dependencies the bounded search finds exactly positive-length return walks, and `modulePolicyOk_eq_true_iff_of_declared` states the policy theorem under that assumption.
 
 Security now uses independent predicates for clearances, store classifications, component zones, port owners, trust levels, data-access findings, cross-zone connectors, gateway approvals, trust downgrades, unauthorized connectors, and `SecurityPolicyOkSpec`. The membership lemmas and `securityPolicyOk_eq_true_iff` prove the executable security checks match those definitions. The security layer still does not model authentication, authorization, transitive information flow, encryption, or threat actors.
 
@@ -87,7 +87,7 @@ The library does not parse source code, import graphs, Terraform, Kubernetes man
 
 ### Some checks are intentionally bounded
 
-The module cycle check starts from a module's one-step successors and expands for at most `A.modules.length + 1` steps. It searches cycles in the declared dependency graph and ignores external libraries. Port contracts compare only name, major, and minor. Deployment checks labels, replica counts, and failure domains, not network topology or regional availability. Security checks declared classifications and zones, not runtime permissions. Weighted analysis uses `Nat` intervals and treats missing scores or weights as zero.
+The module cycle check starts from a module's one-step successors and expands for at most `A.modules.length + 1` steps. It searches cycles in the declared dependency graph and ignores external libraries. The exact bounded reflection `hasDependencyCycleFrom_eq_true_iff` holds for any raw model; the unbounded cycle completeness theorem `hasDependencyCycleFrom_iff_cycle` assumes every dependency endpoint is declared in `A.modules`, matching the validated model invariant. Port contracts compare only name, major, and minor. Deployment checks labels, replica counts, and failure domains, not network topology or regional availability. Security checks declared classifications and zones, not runtime permissions. Weighted analysis uses `Nat` intervals and treats missing scores or weights as zero.
 
 ### JSON and policy boundaries
 

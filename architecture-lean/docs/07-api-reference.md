@@ -46,7 +46,7 @@ The theorem names are `architectureValid_eq_true_iff`, `checkArchitecture_ok_iff
 
 `Architecture.Semantics.Weighted` defines `goalWeightFor`, `weightedOptionFor`, `partialScoreFor`, `utilityLower`, `utilityUpper`, `robustlyDominates`, `weightedChosenDominatedBy`, and `weightedFrontier`. `Architecture.Semantics.TradeReport` defines `analyzeTradeStudy` and the `TradeReport` type.
 
-`Architecture.Semantics.Runtime` defines the `RuntimeIssue` type, `expectedArtifactVersion`, `expectedArtifactDigest`, `runtimeIssuesFor`, `runtimeIssues`, `RuntimeReconciliationReport`, `runtimeReconciliationReportWith`, and `runtimeReconciliationReport`. `Architecture.Specs.Runtime` adds the independent issue specifications and reflection theorems such as `mem_runtimeIssuesFor_iff`.
+`Architecture.Semantics.Runtime` defines the `RuntimeIssue` type, `expectedArtifactVersion`, `expectedArtifactDigest`, `runtimeIssuesFor`, `runtimeIssues`, `RuntimeReconciliationReport`, `runtimeReconciliationReportWith`, and `runtimeReconciliationReport`. `Architecture.Specs.Runtime` adds the independent issue specifications and reflection theorems such as `mem_runtimeIssuesFor_iff`. `Architecture.Specs.Modules` specifies layer lookups, layer violations, bounded reachability, and cycle policy, including `mem_layerViolations_iff`, `hasDependencyCycleFrom_iff_cycle`, and `modulePolicyOk_eq_true_iff_of_declared`.
 
 ## JSON and hashing
 
@@ -77,4 +77,4 @@ lake exe architecture-check reconcile-architecture examples/verified_architectur
 
 ## Proof boundary
 
-The kernel, diagnostics, evidence, trade-study predicates, validation entry points, and gate acceptance have theorem support. The `Architecture.Specs` modules add independent specifications and reflection theorems for evidence provenance, contracts, quantitative checks, governance, deployment, security, weighted analysis, and runtime reconciliation. Module predicates are still total Lean functions with `decide` tests and no general reflection theorem, and the validation and policy finding lists still need their own independent specification layer. JSON parsing and CLI behavior are tested at the boundary. The full explanation is in [Soundness and Limits](03-soundness-and-limits.md).
+The kernel, diagnostics, evidence, trade-study predicates, validation entry points, and gate acceptance have theorem support. The `Architecture.Specs` modules add independent specifications and reflection theorems for evidence provenance, contracts, quantitative checks, governance, deployment, security, weighted analysis, runtime reconciliation, and module policy. The validation and policy finding lists still need their own independent specification layer. JSON parsing and CLI behavior are tested at the boundary. The full explanation is in [Soundness and Limits](03-soundness-and-limits.md).

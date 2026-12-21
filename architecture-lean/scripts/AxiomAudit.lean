@@ -82,3 +82,12 @@ open Architecture
 #print axioms Architecture.mem_runtimeIssuesFor_iff
 #print axioms Architecture.mem_runtimeIssues_iff
 #print axioms Architecture.runtimeIssuesFor_eq_nil_iff
+-- Module-layer specifications and cycle completeness
+#print axioms Architecture.moduleLayerOf_eq_iff
+#print axioms Architecture.layerRankOf_eq_iff
+#print axioms Architecture.mem_layerViolations_iff
+#print axioms Architecture.hasDependencyCycleFrom_eq_true_iff
+#print axioms Architecture.hasDependencyCycleFrom_iff_cycle
+#print axioms Architecture.mem_cyclicModules_iff
+#print axioms Architecture.modulePolicyOk_eq_true_iff
+#print axioms Architecture.modulePolicyOk_eq_true_iff_of_declared
