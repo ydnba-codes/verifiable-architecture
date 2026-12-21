@@ -8,7 +8,7 @@ A software architecture is hard to check with a compiler because it lives in dia
 
 Given that record, most questions become small computations. Does every component have an owner? Does each connector join a required port to a provided port? Is each store written only by its owner? Does every goal have a measurable scenario and a recorded assessment? Is the assessment fresh at the time of the gate? Is a connector allowed to cross a trust-zone boundary? Are two design options in a trade study mutually exclusive?
 
-The library answers those questions with total Lean functions. Some of those functions are connected to declarative propositions by proofs. The kernel, the diagnostics layer, validation entry points, and gate acceptance have reflection or soundness theorems. The additional layers are decidable checks covered by examples and tests. The distinction is explained in [Soundness and Limits](docs/03-soundness-and-limits.md).
+The library answers those questions with total Lean functions. Every semantic layer is connected to declarative propositions by reflection or soundness theorems, and the independent `Architecture.Specs` modules cover evidence, contracts, quantitative checks, governance, deployment, security, weighted analysis, runtime reconciliation, module policy, validation problems, trade-study problems, policy violations, waivers, and gate acceptance. The proof boundary is explained in [Soundness and Limits](docs/03-soundness-and-limits.md).
 
 ## Build and run
 
@@ -86,6 +86,6 @@ The docs are arranged as a short introduction to the model and then a reference 
 
 ## Verification and boundaries
 
-The kernel is consistent and independent, and the executable kernel checker is reflected against `WellFormed`. Evidence filtering, diagnostics, trade-study predicates, validation entry points, and gate acceptance also have theorem support. The additional layer predicates are total Lean functions tested with `decide` examples; they do not each have a full declarative specification theorem.
+The kernel is consistent and independent, and the executable kernel checker is reflected against `WellFormed`. Every domain predicate, validation and trade-study problem list, policy finding list, waiver matcher, reconciliation issue list, and gate acceptance flag has an independent specification and reflection theorem under `Architecture/Specs`. JSON parsing and CLI behavior remain boundary-level tests.
 
 The checker reasons over the submitted finite model. It does not read source code, verify signatures, authenticate telemetry, or prove that the model matches a deployed system. Evidence binding fields and gateway approvals are declared metadata. Strict policy checks that the fields are present and consistent, not that a cryptographic signature is valid. The full list of boundaries is in [Soundness and Limits](docs/03-soundness-and-limits.md).

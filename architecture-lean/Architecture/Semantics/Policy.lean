@@ -233,72 +233,91 @@ def waiverApplies (A : Architecture) (w : Waiver) (v : PolicyViolation) : Bool :
      | some r => r == policyViolationRule v) &&
     (policyViolationSubjects v).contains w.subject
 
+/-- Cross-owner read findings rendered as policy violations. -/
+def crossOwnerReadPolicyProblems (A : Architecture) : List PolicyViolation :=
+  (crossOwnerReads A).filterMap (fun i =>
+    match i with
+    | .crossOwnerRead r s o => some (.crossOwnerReadIssue r s o)
+    | _ => none)
+
+def rawPolicyViolationLists (P : PolicyProfile) (A : Architecture) :
+    List (List PolicyViolation) :=
+  [ (if P.requireOwnerPrincipals then
+        (ownerPrincipalViolations A).map .ownerNotPrincipal else [])
+  , (if P.requireDecisionRecords then
+        (missingDecisionRecords A).map .missingDecisionRecord else [])
+  , (if P.requireDecisionLinks then
+        (missingDecisionLinks A).map .missingDecisionLink else [])
+  , (if P.requireNoCrossOwnerReads then
+        crossOwnerReadPolicyProblems A else [])
+  , (if P.rejectExpiredWaivers then
+        (expiredWaivers A).map .expiredWaiver else [])
+  , (if P.rejectRetiredInUse then
+        (retiredComponentsInUse A).map .retiredComponentInUse else [])
+  , (if P.rejectDeprecatedWithoutReplacement then
+        (deprecatedWithoutReplacement A).map .deprecatedWithoutReplacement else [])
+  , (if P.rejectIncompleteMigrations then
+        (incompleteMigrations A).map .incompleteMigration else [])
+  , (if P.requireModulePolicy then
+        (layerViolations A).map .layerViolation else [])
+  , (if P.requireModulePolicy then
+        (cyclicModules A).map .dependencyCycle else [])
+  , (if P.forbidSelfConnectors then
+        (selfConnectors A).map .selfConnector else [])
+  , (if P.requireConnectorContracts then
+        (missingContractConnectors A).map .missingPortContract else [])
+  , (if P.requireConnectorContracts then
+        (incompatibleContractConnectors A).map .incompatiblePortContract else [])
+  , (if P.requireDeploymentDomains then
+        (replicaDeficits A).map .replicaDeficit else [])
+  , (if P.requireDeploymentDomains then
+        (separationViolations A).map .separationViolation else [])
+  , (if P.requireDeploymentDomains then
+        (unitsMissingEnvironment A).map .unitMissingEnvironment else [])
+  , (if P.requireDeploymentDomains then
+        (unitsMissingFailureDomain A).map .unitMissingFailureDomain else [])
+  , (if P.requireDeploymentDomains then
+        (productionEnvironmentIssues A).map .productionEnvironmentWithoutFailureDomain else [])
+  , (if P.requireSecurityPolicy then
+        (dataAccessViolations A).map .dataAccessViolation else [])
+  , (if P.requireSecurityPolicy then
+        (unauthorizedCrossZoneConnectors A).map .unauthorizedCrossZone else [])
+  , (if P.requireQuantitativeTargets then
+        (quantitativeIssues A).map .thresholdIssue else [])
+  , (if P.requireQuantitativeTargets then
+        coverageCheck .scenarioThresholds A.scenarios.length
+          A.scenarioThresholds.length else [])
+  , (if P.requireDeploymentDomains then
+        coverageCheck .replicaPolicies A.components.length
+          A.replicaPolicies.length else [])
+  , (if P.requireSecurityPolicy then
+        coverageCheck .componentZones A.components.length
+          A.componentZones.length else [])
+  , (if P.requireSecurityPolicy then
+        coverageCheck .componentClearances A.components.length
+          A.componentClearances.length else [])
+  , (if P.requireSecurityPolicy then
+        coverageCheck .storeClassifications A.stores.length
+          A.dataClassifications.length else [])
+  , (if P.requireModuleCoverage then
+        coverageCheck .modules 1 A.modules.length else [])
+  , (if P.requireLifecycleCoverage then
+        coverageCheck .lifecycle A.components.length A.lifecycle.length else [])
+  , (if P.requireEvidenceExpiry then
+        (A.assessments.filter (fun a => a.expiresAt.isNone)).map
+          .evidenceWithoutExpiry else [])
+  , (if P.requireEvidenceBinding then
+        (A.assessments.filter (fun a =>
+          a.artifactDigest.isNone || a.commit.isNone || a.issuer.isNone)).map
+          .unboundEvidence else [])
+  , coverageCheck .components P.minComponents A.components.length
+  , coverageCheck .goals P.minGoals A.goals.length
+  , coverageCheck .scenarios P.minScenarios A.scenarios.length
+  , coverageCheck .decisions P.minDecisions A.decisions.length
+  ]
+
 def rawPolicyViolations (P : PolicyProfile) (A : Architecture) : List PolicyViolation :=
-  (if P.requireOwnerPrincipals then
-      (ownerPrincipalViolations A).map .ownerNotPrincipal else []) ++
-  (if P.requireDecisionRecords then
-      (missingDecisionRecords A).map .missingDecisionRecord else []) ++
-  (if P.requireDecisionLinks then
-      (missingDecisionLinks A).map .missingDecisionLink else []) ++
-  (if P.requireNoCrossOwnerReads then
-      (crossOwnerReads A).filterMap (fun i =>
-        match i with
-        | .crossOwnerRead r s o => some (.crossOwnerReadIssue r s o)
-        | _ => none)
-   else []) ++
-  (if P.rejectExpiredWaivers then
-      (expiredWaivers A).map .expiredWaiver else []) ++
-  (if P.rejectRetiredInUse then
-      (retiredComponentsInUse A).map .retiredComponentInUse else []) ++
-  (if P.rejectDeprecatedWithoutReplacement then
-      (deprecatedWithoutReplacement A).map .deprecatedWithoutReplacement else []) ++
-  (if P.rejectIncompleteMigrations then
-      (incompleteMigrations A).map .incompleteMigration else []) ++
-  (if P.requireModulePolicy then
-      (layerViolations A).map .layerViolation ++
-      (cyclicModules A).map .dependencyCycle else []) ++
-  (if P.forbidSelfConnectors then
-      (selfConnectors A).map .selfConnector else []) ++
-  (if P.requireConnectorContracts then
-      (missingContractConnectors A).map .missingPortContract ++
-      (incompatibleContractConnectors A).map .incompatiblePortContract else []) ++
-  (if P.requireDeploymentDomains then
-      (replicaDeficits A).map .replicaDeficit ++
-      (separationViolations A).map .separationViolation ++
-      (unitsMissingEnvironment A).map .unitMissingEnvironment ++
-      (unitsMissingFailureDomain A).map .unitMissingFailureDomain ++
-      (productionEnvironmentIssues A).map .productionEnvironmentWithoutFailureDomain else []) ++
-  (if P.requireSecurityPolicy then
-      (dataAccessViolations A).map .dataAccessViolation ++
-      (unauthorizedCrossZoneConnectors A).map .unauthorizedCrossZone else []) ++
-  (if P.requireQuantitativeTargets then
-      (quantitativeIssues A).map .thresholdIssue ++
-      coverageCheck .scenarioThresholds A.scenarios.length
-        A.scenarioThresholds.length
-   else []) ++
-  (if P.requireDeploymentDomains then
-      coverageCheck .replicaPolicies A.components.length
-        A.replicaPolicies.length
-   else []) ++
-  (if P.requireSecurityPolicy then
-      coverageCheck .componentZones A.components.length A.componentZones.length ++
-      coverageCheck .componentClearances A.components.length
-        A.componentClearances.length ++
-      coverageCheck .storeClassifications A.stores.length
-        A.dataClassifications.length
-   else []) ++
-  (if P.requireModuleCoverage then
-      coverageCheck .modules 1 A.modules.length else []) ++
-  (if P.requireLifecycleCoverage then
-      coverageCheck .lifecycle A.components.length A.lifecycle.length else []) ++
-  (if P.requireEvidenceExpiry then
-      (A.assessments.filter (fun a => a.expiresAt.isNone)).map
-        .evidenceWithoutExpiry else []) ++
-  (if P.requireEvidenceBinding then
-      (A.assessments.filter (fun a =>
-        a.artifactDigest.isNone || a.commit.isNone || a.issuer.isNone)).map
-        .unboundEvidence else []) ++
-  architectureCoverageViolations P A
+  (rawPolicyViolationLists P A).flatten
 
 /-- Policy violations after applying active waivers. -/
 def policyViolations (P : PolicyProfile) (A : Architecture) : List PolicyViolation :=

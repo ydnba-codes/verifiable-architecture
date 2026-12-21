@@ -91,3 +91,23 @@ open Architecture
 #print axioms Architecture.mem_cyclicModules_iff
 #print axioms Architecture.modulePolicyOk_eq_true_iff
 #print axioms Architecture.modulePolicyOk_eq_true_iff_of_declared
+-- Structural validation and trade-study problem specifications
+#print axioms Architecture.mem_architectureValidationProblems_iff
+#print axioms Architecture.architectureValidationProblems_eq_nil_iff
+#print axioms Architecture.architectureValid_eq_true_iff_spec
+#print axioms Architecture.mem_tradeStudyProblems_iff
+#print axioms Architecture.tradeStudyProblems_eq_nil_iff
+#print axioms Architecture.tradeStudyWellFormed_eq_true_iff_spec
+-- Policy, waiver, gate, and runtime-report specifications
+#print axioms Architecture.mem_rawPolicyViolations_iff
+#print axioms Architecture.waiverApplies_eq_true_iff
+#print axioms Architecture.mem_policyViolations_iff
+#print axioms Architecture.mem_waivedPolicyViolations_iff
+#print axioms Architecture.gateReport_accepted_iff_spec
+#print axioms Architecture.runtimeReconciliationReportWith_clean_eq_true_iff
+#print axioms Architecture.mem_tradeStudyPolicyProblems_iff
+#print axioms Architecture.tradeStudyGateReport_accepted_iff_spec
+#print axioms Architecture.mem_variantProblems_iff
+#print axioms Architecture.mem_tradeStudyPolicyProblems_iff
+#print axioms Architecture.tradeStudyPolicyProblems_eq_nil_iff
+#print axioms Architecture.runtimeReconciliationReport_clean_eq_true_iff

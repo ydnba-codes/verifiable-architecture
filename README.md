@@ -217,7 +217,7 @@ Runtime reconciliation compares observations with the model. It checks that ever
 
 ## What the checker can tell you, and what it cannot
 
-The Lean kernel has machine-checked proofs for consistency, independence, kernel reflection, evidence filtering, diagnostics, trade-study predicates, validation entry points, and gate acceptance. The additional layers are executable Lean functions with example tests. They are decidable, but they do not all have general reflection theorems.
+The Lean library has machine-checked proofs for consistency, independence, and every semantic layer. The independent `Architecture.Specs` modules connect the executable checks for evidence, contracts, quantitative thresholds, governance, deployment, security, weighted analysis, runtime reconciliation, module policy, validation problems, trade-study problems, policy violations, waivers, and gate acceptance to declarative specifications. JSON parsing and CLI behavior are covered by boundary tests.
 
 The checker works over the model and evidence you submit. It does not extract architecture from source code, Infrastructure as Code, OpenAPI, or service catalogs. It does not prove that a declared owner is the real owner, that a digest belongs to a deployed artifact, or that a runtime observation came from a trusted collector. It does not model authentication, authorization, transactions, distributed consistency, or probabilistic availability. Read [Soundness and Limits](architecture-lean/docs/03-soundness-and-limits.md) for the exact boundary.
 
