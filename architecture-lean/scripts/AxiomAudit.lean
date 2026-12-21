@@ -64,6 +64,13 @@ open Architecture
 #print axioms Architecture.SecurityProof.mem_dataAccessViolations_iff
 #print axioms Architecture.SecurityProof.mem_unauthorizedCrossZoneConnectors_iff
 #print axioms Architecture.SecurityProof.securityPolicyOk_eq_true_iff
--- Weighted-analysis specifications (in progress)
+-- Weighted-analysis specifications
 #print axioms Architecture.goalWeightFor_eq_iff
 #print axioms Architecture.weightedOptionFor_eq_iff
+#print axioms Architecture.partialScoreFor_eq_iff
+#print axioms Architecture.utilityLower_eq_iff
+#print axioms Architecture.utilityUpper_eq_iff
+#print axioms Architecture.robustlyDominates_eq_true_iff
+#print axioms Architecture.chosenOption_eq_iff
+#print axioms Architecture.mem_weightedChosenDominatedBy_iff
+#print axioms Architecture.mem_weightedFrontier_iff

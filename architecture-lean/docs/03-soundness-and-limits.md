@@ -2,7 +2,7 @@
 
 A proof is only useful if you know what it covers. This page separates three things: statements the Lean library actually proves, checks the library computes and tests, and questions that stay outside the model.
 
-The short version is that the kernel, diagnostics, evidence filtering, trade predicates, validation entry points, and gate acceptance have machine-checked guarantees. Independent specification modules now also cover evidence provenance, contracts, quantitative checks, governance, deployment, and security, each with reflection theorems connecting the executable function to a declarative predicate. Modules, weighted analysis, runtime reconciliation, and the validation/policy finding lists still need their own independent specification theorems beyond their tests. The evidence and runtime inputs are supplied by the caller, so the checker can validate their shape and consistency, not their truth.
+The short version is that the kernel, diagnostics, evidence filtering, trade predicates, validation entry points, and gate acceptance have machine-checked guarantees. Independent specification modules now also cover evidence provenance, contracts, quantitative checks, governance, deployment, security, and weighted analysis, each with reflection theorems connecting the executable function to a declarative predicate. Modules, runtime reconciliation, and the validation/policy finding lists still need their own independent specification theorems beyond their tests. The evidence and runtime inputs are supplied by the caller, so the checker can validate their shape and consistency, not their truth.
 
 ## What is proved
 
@@ -63,7 +63,9 @@ The remaining semantic layers are total Lean functions with `decide` tests but n
 
 Security now uses independent predicates for clearances, store classifications, component zones, port owners, trust levels, data-access findings, cross-zone connectors, gateway approvals, trust downgrades, unauthorized connectors, and `SecurityPolicyOkSpec`. The membership lemmas and `securityPolicyOk_eq_true_iff` prove the executable security checks match those definitions. The security layer still does not model authentication, authorization, transitive information flow, encryption, or threat actors.
 
-The weighted layer sums integer lower and upper utilities over declared goals and computes robust dominance. The runtime layer checks placement coverage, per-component versions and digests, environment labels, duplicate and conflicting observations, source presence, timestamps, future observations, and staleness.
+Weighted analysis now uses `GoalWeightLookup`, `WeightedOptionLookup`, `PartialScoreLookup`, `LowerTermSpec`, `UpperTermSpec`, `UtilityLowerSpec`, `UtilityUpperSpec`, `RobustlyDominatesSpec`, and `ChosenOptionSpec`. The theorems `goalWeightFor_eq_iff`, `weightedOptionFor_eq_iff`, `partialScoreFor_eq_iff`, `utilityLower_eq_iff`, `utilityUpper_eq_iff`, `robustlyDominates_eq_true_iff`, `mem_weightedChosenDominatedBy_iff`, and `mem_weightedFrontier_iff` prove the executable weighted analysis matches those definitions.
+
+The runtime layer checks placement coverage, per-component versions and digests, environment labels, duplicate and conflicting observations, source presence, timestamps, future observations, and staleness.
 
 The example modules contain concrete `decide` tests for all of these checks. The CLI contract script `scripts/check_schemas.py` runs additional acceptance, rejection, waiver, baseline, freshness, and reconciliation cases against the compiled binary.
 
