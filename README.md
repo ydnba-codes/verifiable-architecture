@@ -49,7 +49,7 @@ chmod +x architecture-check
 ./architecture-check --version
 ```
 
-Release assets: `architecture-check-linux-x86_64`, `architecture-check-macos-x86_64`, `architecture-check-windows-x86_64.exe`, `SHA256SUMS`, and `SBOM.cdx.json`.
+Release assets: `architecture-check-linux-x86_64`, `architecture-check-macos-arm64`, `architecture-check-macos-x86_64`, `architecture-check-windows-x86_64.exe`, `SHA256SUMS`, and `SBOM.cdx.json`.
 
 Build from source:
 
