@@ -53,83 +53,123 @@ def observationPairHasConflict (observations : List RuntimeObservation)
   (matching.map RuntimeObservation.artifactVersion).eraseDups.length > 1 ||
     (matching.map RuntimeObservation.digest).eraseDups.length > 1
 
+def runtimeVersionIssues (A : Architecture) (obs : RuntimeObservation) :
+    List RuntimeIssue :=
+  let expectedVersion := expectedArtifactVersion A obs.component
+  if obs.artifactVersion != expectedVersion then
+    [.versionMismatch obs.component expectedVersion obs.artifactVersion]
+  else []
+
+def runtimeDigestIssues (A : Architecture) (obs : RuntimeObservation) :
+    List RuntimeIssue :=
+  match expectedArtifactDigest A obs.component with
+  | none => []
+  | some expected =>
+      match obs.digest with
+      | some actual =>
+          if expected == actual then []
+          else [.digestMismatch obs.component expected actual]
+      | none => [.digestMismatch obs.component expected ""]
+
+def runtimeEnvironmentIssues (A : Architecture) (obs : RuntimeObservation) :
+    List RuntimeIssue :=
+  match obs.environment, declaredEnvironmentOfUnit A obs.unit with
+  | some actual, some expected =>
+      if actual == expected then []
+      else [.environmentMismatch obs.component obs.unit expected actual]
+  | _, _ => []
+
+def runtimeStructuralIssues (A : Architecture) (obs : RuntimeObservation) :
+    List RuntimeIssue :=
+  if !(A.components.contains obs.component) then
+    [.unknownComponent obs.component]
+  else if !(A.deploymentUnits.contains obs.unit) then
+    [.unknownUnit obs.unit]
+  else if !(A.placements.any (fun p =>
+      p.component == obs.component && p.unit == obs.unit)) then
+    [.unplacedObservation obs.component obs.unit]
+  else
+    runtimeVersionIssues A obs ++ runtimeDigestIssues A obs ++
+      runtimeEnvironmentIssues A obs
+
+def runtimeSourceIssues (obs : RuntimeObservation) : List RuntimeIssue :=
+  match obs.source with
+  | some _ => []
+  | none => [.missingObservationSource obs.component obs.unit]
+
+def runtimeTimestampIssues (now maxAge : Nat) (obs : RuntimeObservation) :
+    List RuntimeIssue :=
+  match obs.collectedAt with
+  | none => [.missingObservationTimestamp obs.component obs.unit]
+  | some t =>
+      if t > now then [.futureObservation obs.component obs.unit t]
+      else if now > t + maxAge then
+        [.staleObservation obs.component obs.unit (now - t) maxAge]
+      else []
+
+def runtimeProvenanceIssues (now maxAge : Nat)
+    (requireProvenance : Bool) (obs : RuntimeObservation) : List RuntimeIssue :=
+  if !requireProvenance then []
+  else runtimeSourceIssues obs ++ runtimeTimestampIssues now maxAge obs
+
 def runtimeIssueForObservation (A : Architecture) (now maxAge : Nat)
     (requireProvenance : Bool) (obs : RuntimeObservation) : List RuntimeIssue :=
-  let structural :=
-    if !(A.components.contains obs.component) then
-      [.unknownComponent obs.component]
-    else if !(A.deploymentUnits.contains obs.unit) then
-      [.unknownUnit obs.unit]
-    else if !(A.placements.any (fun p =>
-        p.component == obs.component && p.unit == obs.unit)) then
-      [.unplacedObservation obs.component obs.unit]
-    else
-      let expectedVersion := expectedArtifactVersion A obs.component
-      let versionIssues :=
-        if obs.artifactVersion != expectedVersion then
-          [.versionMismatch obs.component expectedVersion obs.artifactVersion]
-        else []
-      let digestIssues :=
-        match expectedArtifactDigest A obs.component with
-        | none => []
-        | some expected =>
-            match obs.digest with
-            | some actual =>
-                if expected == actual then []
-                else [.digestMismatch obs.component expected actual]
-            | none => [.digestMismatch obs.component expected ""]
-      let environmentIssues :=
-        match obs.environment, declaredEnvironmentOfUnit A obs.unit with
-        | some actual, some expected =>
-            if actual == expected then []
-            else [.environmentMismatch obs.component obs.unit expected actual]
-        | _, _ => []
-      versionIssues ++ digestIssues ++ environmentIssues
-  let provenance :=
-    if !requireProvenance then []
-    else
-      (match obs.source with
-       | some _ => []
-       | none => [.missingObservationSource obs.component obs.unit]) ++
-      (match obs.collectedAt with
-       | none => [.missingObservationTimestamp obs.component obs.unit]
-       | some t =>
-           if t > now then [.futureObservation obs.component obs.unit t]
-           else if now > t + maxAge then
-             [.staleObservation obs.component obs.unit (now - t) maxAge]
-           else [])
-  structural ++ provenance
+  runtimeStructuralIssues A obs ++
+    runtimeProvenanceIssues now maxAge requireProvenance obs
+
+/-- Per-observation issues for all runtime observations. -/
+def runtimeObservationIssues (A : Architecture) (now maxAge : Nat)
+    (requireProvenance : Bool) (observations : List RuntimeObservation) :
+    List RuntimeIssue :=
+  observations.flatMap (runtimeIssueForObservation A now maxAge requireProvenance)
+
+/-- One duplicate issue for each repeated observation pair. -/
+def runtimeDuplicateIssues (observations : List RuntimeObservation) :
+    List RuntimeIssue :=
+  let pairs := (observations.map observationPair).eraseDups
+  pairs.filterMap (fun p =>
+    if observations.countP (samePair p) > 1 then
+      some (.duplicateObservation p.1 p.2)
+    else none)
+
+/-- One conflict issue for each repeated pair with differing versions or digests. -/
+def runtimeConflictIssues (observations : List RuntimeObservation) :
+    List RuntimeIssue :=
+  let pairs := (observations.map observationPair).eraseDups
+  pairs.filterMap (fun p =>
+    if observations.countP (samePair p) > 1 &&
+        observationPairHasConflict observations p then
+      some (.conflictingObservation p.1 p.2)
+    else none)
+
+/-- One missing-placement issue for each declared placement without observations. -/
+def runtimeMissingPlacementIssues (A : Architecture)
+    (observations : List RuntimeObservation) : List RuntimeIssue :=
+  let expectedPlacements := A.placements.eraseDups
+  expectedPlacements.filterMap (fun p =>
+    if observations.any (samePair (p.component, p.unit)) then none
+    else some (.missingPlacement p.component p.unit))
+
+/-- One missing-component issue for each unobserved, unplaced component. -/
+def runtimeMissingComponentIssues (A : Architecture)
+    (observations : List RuntimeObservation) : List RuntimeIssue :=
+  let placedComponents := (A.placements.map Placement.component).eraseDups
+  let missingComponents :=
+    A.components.filter (fun c =>
+      !(observations.any (fun o => o.component == c)) &&
+        !(placedComponents.contains c))
+  missingComponents.map RuntimeIssue.missingComponent
 
 /-- Rich reconciliation issues with placement coverage, duplicate/conflict
 detection, optional provenance/freshness checks, and per-component versions. -/
 def runtimeIssuesFor (A : Architecture) (now maxAge : Nat)
     (requireProvenance : Bool) (observations : List RuntimeObservation) :
     List RuntimeIssue :=
-  let observationIssues :=
-    observations.flatMap (runtimeIssueForObservation A now maxAge requireProvenance)
-  let pairs := (observations.map observationPair).eraseDups
-  let duplicateIssues :=
-    pairs.filterMap (fun p =>
-      if observations.countP (samePair p) > 1 then
-        some (.duplicateObservation p.1 p.2)
-      else none)
-  let conflictIssues :=
-    pairs.filterMap (fun p =>
-      if observations.countP (samePair p) > 1 && observationPairHasConflict observations p then
-        some (.conflictingObservation p.1 p.2)
-      else none)
-  let expectedPlacements := A.placements.eraseDups
-  let missingPlacementIssues :=
-    expectedPlacements.filterMap (fun p =>
-      if observations.any (samePair (p.component, p.unit)) then none
-      else some (.missingPlacement p.component p.unit))
-  let placedComponents := (A.placements.map Placement.component).eraseDups
-  let missingComponentIssues :=
-    (A.components.filter (fun c =>
-      !(observations.any (fun o => o.component == c)) &&
-        !(placedComponents.contains c))).map RuntimeIssue.missingComponent
-  observationIssues ++ duplicateIssues ++ conflictIssues ++
-    missingPlacementIssues ++ missingComponentIssues
+  runtimeObservationIssues A now maxAge requireProvenance observations ++
+    runtimeDuplicateIssues observations ++
+    runtimeConflictIssues observations ++
+    runtimeMissingPlacementIssues A observations ++
+    runtimeMissingComponentIssues A observations
 
 /-- Compatibility entry point: reconciliation without freshness enforcement. -/
 def runtimeIssues (A : Architecture)

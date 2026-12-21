@@ -74,3 +74,11 @@ open Architecture
 #print axioms Architecture.chosenOption_eq_iff
 #print axioms Architecture.mem_weightedChosenDominatedBy_iff
 #print axioms Architecture.mem_weightedFrontier_iff
+-- Runtime reconciliation specifications
+#print axioms Architecture.expectedArtifactVersion_eq_iff
+#print axioms Architecture.expectedArtifactDigest_eq_iff
+#print axioms Architecture.declaredEnvironmentOfUnit_eq_iff
+#print axioms Architecture.mem_runtimeIssueForObservation_iff
+#print axioms Architecture.mem_runtimeIssuesFor_iff
+#print axioms Architecture.mem_runtimeIssues_iff
+#print axioms Architecture.runtimeIssuesFor_eq_nil_iff

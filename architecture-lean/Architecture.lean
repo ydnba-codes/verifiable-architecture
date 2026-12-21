@@ -24,6 +24,7 @@ import Architecture.Specs.Quantitative
 import Architecture.Specs.Deployment
 import Architecture.Specs.Security
 import Architecture.Specs.Weighted
+import Architecture.Specs.Runtime
 import Architecture.IO.Json
 import Architecture.IO.Sha256
 import Architecture.Examples.Valid
