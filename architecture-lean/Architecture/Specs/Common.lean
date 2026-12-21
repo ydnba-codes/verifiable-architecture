@@ -144,3 +144,12 @@ theorem nodup_length_eq_of_mem_iff {α : Type} {l₁ l₂ : List α}
   exact List.Perm.length_eq ((List.perm_ext_iff_of_nodup h₁ h₂).2 hmem)
 
 end ListSpec
+
+namespace Architecture
+
+theorem firstWhere_mem {α : Type} {p : α → Prop} {l : List α} {a : α}
+    (h : FirstWhere p l a) : a ∈ l := by
+  rcases h with ⟨_, pre, post, rfl, _⟩
+  simp
+
+end Architecture
