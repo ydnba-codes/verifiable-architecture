@@ -1,342 +1,73 @@
 # Evidence, Alignment, and Trade-offs
 
-This document specifies provenance-filtered assessments, goal status, diagnostics, alignment, quantitative thresholds, and trade-study analysis. See [The Kernel Axioms](01-axioms.md) and [JSON, CLI, and Policy Profiles](06-json-cli-policy.md) for adjacent layers.
-## 1. Assessments and provenance
+The kernel tells you whether an architecture description is structurally sound. The next question is whether the claims in that description have support. This part of the library reads recorded evidence, turns it into goal statuses, combines those statuses with policy, and compares design options in a trade study.
 
-An `Assessment` (`Architecture/Kernel/Syntax.lean`, semantics in
-`Architecture/Semantics/Evidence.lean`) has required fields `scenario : Id`,
-`verdict : Verdict` (`pass`, `fail`, `unknown`), `source : Id`,
-`artifactVersion : Nat`, `recordedAt : Nat`, and optional fields
-`expiresAt : Option Nat := none`, `observed : Option Nat := none`,
-`observedUnit : Option Id := none`, `artifactDigest : Option String := none`,
-`commit : Option String := none`, `issuer : Option String := none`, and
-`signature : Option String := none`. `observed` and `observedUnit` feed
-quantitative thresholds, not goal status. Strict policy additionally requires
-`expiresAt`, `artifactDigest`, `commit`, and `issuer`; those are declared
-metadata checked for presence, not cryptographically verified signatures or
-digests. Provenance functions in `Evidence.lean` are
-`evidenceSourceDeclared`, `assessmentFresh`, `assessmentProvenanceValid`,
-`invalidAssessments`, and `scenarioAssessments`.
-`assessmentFresh A a` requires `a.recordedAt <= A.asOf` and, when
-`a.expiresAt = some expiry`, `A.asOf <= expiry`. `assessmentProvenanceValid A a`
-conjoins `evidenceSourceDeclared A a.source`, `a.artifactVersion == A.modelVersion`,
-and `assessmentFresh A a`. `scenarioAssessments A sid` keeps only assessments for
-`sid` with valid provenance; all verdict and goal semantics use that filtered
-list. `invalidAssessments A` lists ignored records, and
-`mem_invalidAssessments_iff` proves `a ∈ invalidAssessments A ↔ a ∈ A.assessments
-∧ assessmentProvenanceValid A a = false`. Validation reports each ignored
-assessment as `.invalidConstraint .invalidProvenance a.scenario`; an undeclared
-source also yields `.danglingReference .assessment source`.
+## What an assessment is
 
-In `Architecture.Examples.Validation`, `staleAssessmentArchitecture` sets
-`asOf := 300` while its assessment expires at `200`; `staleAssessment_validation_problem`
-reports the provenance problem, `staleAssessment_ignored` reports
-`Issue.goalUnverified "checkout-correctness"`, and `staleAssessment_not_ok`
-proves `archOk = false`.
-## 2. Scenario verdicts and goal status
+An assessment is a small record attached to a scenario. It says that some source produced a verdict at a particular time for a particular model version. The required fields are `scenario`, `verdict`, `source`, `artifactVersion`, and `recordedAt`. The verdict is `pass`, `fail`, or `unknown`.
 
-Using only provenance-valid assessments, `hasPass A sid` and `hasFail A sid`
-test for the respective verdict; `evidenceConflict A sid` is
-`hasPass A sid && hasFail A sid`; `scenarioSatisfied A sid` is
-`hasPass A sid && !hasFail A sid`; `scenarioUnverified A sid` is
-`!hasPass A sid && !hasFail A sid`. Missing, `unknown`, and provenance-invalid
-assessments never count as success. The reflection theorems are
-`scenarioSatisfied_iff`, `scenarioUnverified_iff`, and `evidenceConflict_iff`.
+Optional fields carry more detail. `expiresAt` limits how long the evidence counts. `observed` carries a measured integer value for quantitative thresholds, and `observedUnit` names the unit. `artifactDigest`, `commit`, `issuer`, and `signature` record provenance metadata. Strict policy requires expiry and the digest, commit, and issuer fields. The CLI treats those as declared metadata. It checks that they are present; it does not verify signatures or compute artifact hashes.
 
-For a goal `gid`, `scenariosForGoal A gid` selects attached scenarios;
-`goalHasFailure` holds if any attached scenario has a failure; `goalHasAllPass`
-holds if there is at least one attached scenario and every one is satisfied.
-`goalStatus A gid` returns `.violated` if `goalHasFailure`, else `.satisfied` if
-`goalHasAllPass`, else `.unverified`:
+Evidence validity is called provenance in the code. An assessment has valid provenance when its source appears in `evidenceSources`, its `artifactVersion` matches the model's `modelVersion`, its `recordedAt` is no later than `A.asOf`, and its optional `expiresAt` is no earlier than `A.asOf`.
 
-| `GoalStatus` | Condition | Interpretation |
-|---|---|---|
-| `violated` | Some attached scenario has a provenance-valid `fail`, even if another passes | Contradicted by recorded evidence |
-| `satisfied` | At least one attached scenario, no failures, and every attached scenario is `scenarioSatisfied` | Aligned under recorded evidence |
-| `unverified` | No failure, but not every scenario is satisfied (missing, only `unknown`, invalid/stale, or no scenario) | Alignment not established |
+The library separates fresh evidence from invalid evidence. `invalidAssessments A` lists assessments that fail provenance. `scenarioAssessments A sid` keeps only assessments for scenario `sid` that pass provenance. All higher-level evidence reasoning uses that filtered list. A stale pass is not treated as a weak pass; it is ignored, and validation reports an invalid-provenance problem. The stale example in `Architecture.Examples.Validation` sets `asOf` past the expiry and shows the goal becoming unverified and `archOk` becoming false.
 
-`goalMisaligned A gid` is `!goalSatisfied A gid`, covering `violated` and
-`unverified`. `allGoalsSatisfied A` quantifies `goalSatisfied` over `A.goals`;
-`misalignedGoals`, `violatedGoals`, and `unverifiedGoals` return goal IDs.
-Propositional wrappers are `ScenarioSatisfied`, `EvidenceConflict`,
-`GoalSatisfied`, `GoalViolated`, `GoalUnverified`, `GoalMisaligned`, `Aligned`,
-and `PrebuildReady`. Theorems `goalStatus_satisfied_iff`,
-`goalStatus_violated_iff`, `goalStatus_unverified_iff`, `goalMisaligned_iff`,
-and `allGoalsSatisfied_iff` characterize statuses and alignment;
-`mem_misalignedGoals`, `mem_violatedGoals`, and `mem_unverifiedGoals`
-characterize goal lists. `PrebuildReady A` is `WellFormed A` with no violated
-declared goal and no declared evidence conflict; it allows unverified goals.
-## 3. Diagnostics and reflection
+## Verdicts and goal status
 
-`Issue` (`Architecture/Semantics/Diagnostics.lean`) has five constructors.
-`diagnosticIssues A` emits kernel violations, evidence conflicts, violated
-goals, unverified goals, then cross-owner reads.
+For a scenario, the library asks two simple questions. Is there a valid passing assessment? Is there a valid failing assessment? If both exist, the scenario has an evidence conflict. If there is a pass and no fail, the scenario is satisfied. If there is neither a pass nor a fail, the scenario is unverified. Missing assessments and `unknown` verdicts do not count as success.
 
-| `Issue` | `IssueHolds A` | Producer |
-|---|---|---|
-| `axiomViolation ax` | `ax ∈ kernelAxioms ∧ ¬ Holds ax A` | `kernelViolations` |
-| `evidenceConflict sid` | declared scenario `sid` with `EvidenceConflict A sid` | `evidenceConflicts` |
-| `goalViolated gid` | declared goal `gid` with `GoalViolated` | `violatedGoals` |
-| `goalUnverified gid` | declared goal `gid` with `GoalUnverified` | `unverifiedGoals` |
-| `crossOwnerRead reader store owner` | a read by `reader` of `store` owned by `owner ≠ reader` | `crossOwnerReads` |
+A goal status is derived from its scenarios. If any attached scenario has a failure, the goal is `violated`. This is true even if another scenario passes, because the failure contradicts the goal. If there are no failures and at least one attached scenario, and every attached scenario is satisfied, the goal is `satisfied`. Otherwise the goal is `unverified`. The third case covers a goal with no scenario, a goal with only unknown verdicts, and a goal whose evidence is stale or invalid.
 
-`crossOwnerRead` is an advisory warning: the kernel forbids non-owner writes,
-not non-owner reads. Invalid assessments are not `Issue` constructors;
-`invalidAssessments` and validation report them. `archOk A` is
-`kernelOk A && allGoalsSatisfied A`.
+The functions `goalMisaligned` and `allGoalsSatisfied` turn those statuses into checks. A goal is misaligned when it is either violated or unverified. `allGoalsSatisfied` is true when every declared goal is satisfied. It is vacuously true when a model has no goals, which is why the kernel also requires `substantive`.
 
-| Theorem | Statement |
-|---|---|
-| `diagnosticIssues_sound` | `i ∈ diagnosticIssues A → IssueHolds A i` |
-| `kernelViolation_reported`, `evidenceConflict_reported`, `misalignedGoal_reported` | Every violated axiom, conflicting declared scenario, and misaligned goal is reported |
-| `mem_axiomViolation_issue_iff`, `mem_evidenceConflict_issue_iff`, `mem_goalViolated_issue_iff`, `mem_goalUnverified_issue_iff`, `mem_crossOwnerRead_iff` | Exact membership characterizations |
-| `archOk_eq_true_iff` | `archOk A = true ↔ WellFormed A ∧ Aligned A` |
-| `clean_implies_wellFormed_and_aligned` | `diagnosticIssues A = [] → WellFormed A ∧ Aligned A` |
-| `wellFormed_and_aligned_implies_archOk` | `WellFormed A → Aligned A → archOk A = true` |
-| `prebuildReady_of_compact` | `kernelOk = true → violatedGoals = [] → evidenceConflicts = [] → PrebuildReady A` |
+The propositions behind these functions are `ScenarioSatisfied`, `EvidenceConflict`, `GoalSatisfied`, `GoalViolated`, `GoalUnverified`, `GoalMisaligned`, `Aligned`, and `PrebuildReady`. The reflection theorems connect each proposition to its executable counterpart. `PrebuildReady` is a weaker precondition used by examples: it requires kernel well-formedness and no violated goals or evidence conflicts, but it allows goals that are still unverified.
 
-An empty `diagnosticIssues` list is stronger than `archOk`: it also excludes
-advisory cross-owner reads.
-## 4. Alignment and the gate boundary
+## Diagnostics and the gate
 
-`Aligned A` means `∀ g ∈ A.goals, GoalSatisfied A g.id`. `archOk` is kernel
-well-formedness plus alignment under provenance-valid recorded evidence; it
-excludes structural validation and policy. `gateReport P A` returns an
-`ArchitectureGateReport` with `profile`, `architectureValid`, `kernelOk`,
-`aligned`, `archOk`, `validationProblems`, `diagnosticIssues`, `invalidAssessments`,
-`policyViolations`, and `accepted`:
+`diagnosticIssues A` collects five kinds of `Issue`. It reports kernel violations, evidence conflicts, violated goals, unverified goals, and cross-owner reads. The first four are connected to the propositions above. A cross-owner read is a read performed by a component other than the store's recorded owner. The kernel allows reads by non-owners and reports them as advice. A policy can turn them into blocking issues.
 
-```lean
-theorem gateReport_accepted_iff (P : PolicyProfile) (A : Architecture) :
-    (gateReport P A).accepted = true ↔
-      architectureValid A = true ∧ archOk A = true ∧ policyViolations P A = []
-```
+Every reported issue satisfies `IssueHolds A i`, which is the soundness theorem `diagnosticIssues_sound`. The completeness direction is split into separate lemmas: every kernel violation, conflicting scenario, and misaligned goal is reported with the corresponding issue. `archOk A` is `kernelOk A && allGoalsSatisfied A`. The theorem `archOk_eq_true_iff` proves that `archOk` holds exactly when the model is well formed and aligned. An empty diagnostic list is stronger than `archOk` because it also excludes cross-owner warnings.
 
-A raw architecture can satisfy `archOk` while failing validation, and a valid
-architecture can fail policy. Under every profile, acceptance requires
-validation, `archOk`, and an empty policy-violation list; profiles, coverage
-rules, and the CLI are specified in
-[JSON, CLI, and Policy Profiles](06-json-cli-policy.md).
-## 5. Trade-study semantics
+`archOk` is not the final gate. It does not check validation problems outside the kernel, and it does not check policy. `gateReport P A` builds the full report. It includes the profile, validation status, kernel status, alignment, `archOk`, validation problems, diagnostics, invalid assessments, unwaived policy violations, waived policy violations, and the final `accepted` flag. `gateReport_accepted_iff` states that acceptance means validation passed, `archOk` passed, and `policyViolations P A` is empty.
 
-A `TradeStudy` (`Architecture/Semantics/Tradeoffs.lean`) has
-`architecture : Architecture`, `options : List DesignOption := []`,
-`chosen : Option Id := none`, `goalWeights : List GoalWeight := []`,
-`weightedOptions : List WeightedOption := []`, and
-`variants : List OptionVariant := []`. `DesignOption` has `id : Id` and
-`satisfies : List Id`; `GoalWeight` has `goal : Id`, `weight : Nat`;
-`PartialScore` has `goal : Id`, `low : Nat`, `high : Nat`; `WeightedOption`
-has `optionId : Id`, `scores : List PartialScore`; `OptionVariant` has
-`optionId : Id`, `architecture : Architecture`.
+That separation matters when you debug a failure. A model can be kernel-valid and still fail validation because a module dependency points at an undeclared layer. It can pass validation and still fail `archOk` because a goal is unverified. It can pass both and still fail policy because a decision record is missing or a connector lacks a contract. The JSON report includes all of those layers separately so you can see which one blocked the gate.
 
-`optionById S oid` finds the first option with ID `oid`; `chosenOption S`
-resolves `S.chosen` through it. `optionSatisfies o gid` tests membership in
-`o.satisfies`. `optionFullyAligned` checks all declared goals,
-`optionRequiredAligned` checks `requiredGoals` (priority not `optional`), and
-`optionCriticalAligned` checks `criticalGoals` (priority `critical`);
-`chosenFullyAligned`, `chosenRequiredAligned`, and `chosenCriticalAligned`
-return `false` when no chosen option resolves. Propositional counterparts are
-`OptionFullyAligned`, `OptionRequiredAligned`, `OptionCriticalAligned`,
-`ChosenFullyAligned`, `ChosenRequiredAligned`, and `ChosenCriticalAligned`.
-`goalsSatisfied_eq_true_iff`, `option*Aligned_eq_true_iff`, and
-`chosen*Aligned_iff_exists` characterize these flags; `Examples.Tradeoffs`
-lemmas `report_chosen_*_aligned_iff` restate them for `analyzeTradeStudy`.
+## Trade studies
 
-| Predicate | Meaning |
-|---|---|
-| `achievable S gid` | Some explored option satisfies `gid` |
-| `compatible S gid hid` | Some explored option satisfies both goals |
-| `infeasibleGoal S gid` | No explored option satisfies `gid` (a gap) |
-| `forcedTradeoff S gid hid` | Both goals are individually achievable but not jointly achievable |
-| `dominates S better worse` | Every declared goal satisfied by `worse` is satisfied by `better`, and `better` satisfies at least one declared goal `worse` does not |
-| `sacrificedGoals S o` | Declared goal IDs not satisfied by `o` |
+A trade study compares a finite set of design options against the goals of an architecture. A `TradeStudy` contains the `architecture`, a list of `options`, an optional `chosen` option ID, optional goal weights, optional weighted score intervals, and optional variant architectures.
 
-`dominates` quantifies only over `S.architecture.goals`; undeclared IDs in a raw
-`satisfies` list are ignored for dominance and sacrifice. Strict dominance is
-irreflexive, so an option never dominates itself and an option satisfying no
-goals cannot strictly dominate. `achievable`, `compatible`, and `forcedTradeoff`
-inspect raw `satisfies` lists; validation rejects undeclared goal IDs
-(`.unknownSatisfiedGoal`) and duplicates (`.duplicateSatisfiedGoal`).
-Reflection theorems: `dominates_eq_true_iff`, `achievable_eq_true_iff`,
-`compatible_eq_true_iff`, `infeasibleGoal_eq_true_iff`,
-`forcedTradeoff_eq_true_iff`, `mem_sacrificedGoals_iff`,
-`mem_chosenDominatedBy_iff`.
-### Duplicate option IDs
-`chosenDominatedBy S` filters `S.options` only by `dominates S o chosen` and
-maps to option IDs without filtering by ID inequality. With duplicate option
-IDs, a same-ID option with a strictly stronger `satisfies` set is reported as a
-dominator. Validation rejects duplicate option IDs with
-`TradeStudyProblem.duplicateOption`, but raw report functions still evaluate
-unvalidated input. `Architecture.Examples.Validation.duplicateOptionStudy` has
-two options with ID `"dup"`; `duplicateOption_reported` proves
-`.duplicateOption "dup" ∈ tradeStudyProblems`, `duplicateOption_not_well_formed`
-proves `tradeStudyWellFormed = false`, and `duplicateOption_dominator_not_hidden`
-proves `(analyzeTradeStudy duplicateOptionStudy).chosenDominatedBy = ["dup"]`.
-`chosenOption` resolves the first matching option.
-### Trade-study validation and variants
-`tradeStudyProblems S` (`Architecture/Semantics/Validation.lean`) wraps
-architecture problems as `.architecture` and reports `duplicateOption`,
-`chosenNotFound`, `unknownSatisfiedGoal`, `duplicateSatisfiedGoal`,
-`duplicateGoalWeight`, `unknownWeightedGoal`, `duplicateWeightedOption`,
-`unknownWeightedOption`, `unknownScoreGoal`, `invalidScoreInterval`,
-`invalidConstraint` (for example `.invalidConstraint .duplicateScore goal`),
-`duplicateVariant`, `unknownVariant`, `missingVariant`, `variantArchitecture`,
-and `variantSatisfactionMismatch`. `optionCoverageShortfall` is emitted by
-policy (`optionCoverageProblems`), not by base `tradeStudyProblems`.
-`tradeStudyWellFormed S` is `(tradeStudyProblems S).isEmpty`;
-`TradeStudyWellFormed S` is its propositional wrapper, and `CheckedTradeStudy`
-/ `checkTradeStudy` carry a proof of `tradeStudyProblems value = []`. The
-entry-point theorems are `tradeStudyWellFormed_eq_true_iff`,
-`checkTradeStudy_ok_iff`, and `checkTradeStudy_ok_sound`.
+Each `DesignOption` has an `id` and a `satisfies` list of goal IDs. The study does not discover these facts; you declare which goals each option achieves. Alignment checks compare those lists with the goals in the architecture. `optionFullyAligned` asks whether every declared goal is satisfied. `optionRequiredAligned` ignores optional goals. `optionCriticalAligned` considers only critical goals. The chosen option has corresponding checks, and they return false when `chosen` is missing or does not resolve to an option.
 
-`derivedSatisfiedGoals A` lists declared goals whose `goalSatisfied A g.id` is
-true under `A`'s provenance-valid evidence. `variantMismatches S v` is the
-deduplicated symmetric difference between the option's `satisfies` list and the
-variant's derived satisfied goals (empty if the option ID is unknown). Variants
-are checked when supplied: `variantProblems` rejects duplicate and unknown
-variant option IDs, requires a variant for every option whenever `S.variants`
-is non-empty, validates each variant architecture via `.variantArchitecture`,
-and reports mismatches via `.variantSatisfactionMismatch`. With `variants = []`,
-base well-formedness accepts the study; `PolicyProfile.strict`
-(`requireOptionVariants = true`) adds `.missingVariant` per option and
-`minTradeOptions` enforces option count. Variants are checked descriptions, not
-runtime deployments or proofs of extraction fidelity.
-## 6. Quantitative thresholds and weighted intervals
+Two goals are achievable when some option satisfies each one. They are compatible when some option satisfies both. If each goal is achievable alone but no option satisfies both together, the pair is a forced trade-off. If no option satisfies a goal at all, the goal is infeasible. An infeasible goal is a gap in the explored option set, not necessarily a conflict between goals.
 
-`ScenarioThreshold` attaches an integer comparison (`atLeast`, `atMost`,
-`equal`) and target to a scenario. `thresholdFor A sid` returns the first
-declared threshold for `sid`; `thresholdMet t value` evaluates the comparison.
-`quantitativeIssues A` checks every declared threshold against all
-provenance-valid passing assessments for its scenario:
+Pareto dominance is defined over the declared goal set. Option A dominates option B when every declared goal satisfied by B is also satisfied by A, and A satisfies at least one declared goal that B does not. That definition is strict enough to be irreflexive. An option with no satisfied goals cannot strictly dominate another option, and an option never dominates itself. Dominance ignores goal IDs in an option's `satisfies` list that are not declared in the architecture. Validation rejects those IDs separately.
 
-| `ThresholdIssue` | Condition |
-|---|---|
-| `missingObservation scenario` | No provenance-valid passing assessment exists; a failing assessment does not establish compliance |
-| `missingMeasuredValue scenario` | A passing assessment has `observed = none` |
-| `missingMeasuredUnit scenario unit` | A passing assessment has `observedUnit = none` |
-| `unitMismatch scenario expected actual` | The observed unit differs from the threshold unit |
-| `thresholdViolation scenario observed` | A passing assessment has `observed = some v` and `thresholdMet` is false |
+`chosenDominatedBy` lists the options that dominate the chosen option. It deliberately does not filter by option ID. That means an unvalidated study with duplicate option IDs can report a same-ID dominator. The validation problem list rejects duplicate option IDs with `.duplicateOption`, and the duplicate-option example shows both the validation error and the raw report behavior.
 
-Every provenance-valid pass must carry a measured value and unit meeting the threshold. One measured pass does not excuse another pass with `observed = none`.
-`noObservedValue` (`Architecture.Examples.Quantitative`) proves
-`[.missingMeasuredValue "checkout-latency"]`, and
-`mixedMeasurementArchitecture` (`Architecture.Examples.Assurance`) adds an
-unmeasured pass alongside the base measured pass, proving the same result in
-`mixed_pass_reports_missing_measurement`. `quantitativeOk A` is
-`quantitativeIssues A = []`. `requireQuantitativeTargets` adds these issues to
-policy and checks threshold count coverage:
-`coverageCheck .scenarioThresholds A.scenarios.length A.scenarioThresholds.length`.
+## Variants and validation
 
-Weighted analysis (`Architecture/Semantics/Weighted.lean`) is separate from the
-Boolean report and uses `Nat` intervals, with no probabilities.
-`goalWeightFor`, `weightedOptionFor`, and `partialScoreFor` perform lookup;
-`utilityLower` and `utilityUpper` sum `low * weight` and `high * weight` over
-declared goals, with missing scores or weights contributing zero.
+A trade study can attach a concrete architecture variant to each option through `variants`. When variants are supplied, the library derives the goals satisfied by each variant's evidence and compares them with the option's `satisfies` list. A mismatch is reported as `variantSatisfactionMismatch`. The study validation also rejects a missing variant for an option whenever variants are used, duplicate variant option IDs, unknown variant option IDs, invalid variant architectures, and duplicate or unknown goals in option satisfaction lists.
 
-```lean
-def robustlyDominates (S : TradeStudy) (better worse : Id) : Bool :=
-  (better != worse) &&
-  (utilityLower S better >= utilityUpper S worse) &&
-  (utilityUpper S better > utilityUpper S worse)
-def weightedChosenDominatedBy (S : TradeStudy) : List Id
-def weightedFrontier (S : TradeStudy) : List Id
-```
+Variants are optional in the base problem list. If `variants` is empty, a trade study can still be well formed. The strict policy profile turns on `requireOptionVariants`, which adds a missing-variant problem for each option, and `minTradeOptions` enforces a minimum number of options. A variant is a checked description, not evidence that a deployed system implements that option.
 
-`weightedChosenDominatedBy` lists options robustly dominating the resolved
-chosen option (empty when none resolves); `weightedFrontier` lists options not
-robustly dominated by any explored option. Strictness keeps identical intervals
-and upper-utility ties in the frontier. Both outputs appear in
-`TradeStudyGateReport`.
-## 7. Trade report
+## Thresholds and weighted intervals
 
-`analyzeTradeStudy S : TradeReport` (`Architecture/Semantics/TradeReport.lean`)
-returns:
+A `ScenarioThreshold` attaches a comparison to a scenario. The comparison is `atLeast`, `atMost`, or `equal`, and the target is a natural number. `quantitativeIssues` looks at every provenance-valid passing assessment for that scenario. If there is no passing assessment, it reports `missingObservation`. If a passing assessment has no measured value, it reports `missingMeasuredValue`. If it has no unit, it reports `missingMeasuredUnit`. If the unit does not match the threshold, it reports `unitMismatch`. If the value fails the comparison, it reports `thresholdViolation`.
 
-| Field | Definition | Meaning |
-|---|---|---|
-| `chosen` | `S.chosen` | Recorded chosen option ID |
-| `hasChosenOption` | `(chosenOption S).isSome` | Chosen ID resolves to an explored option |
-| `chosenFullyAligned`, `chosenRequiredAligned`, `chosenCriticalAligned` | `chosen*Aligned S` | Alignment over all, non-optional, and critical goals |
-| `chosenDominatedBy` | `chosenDominatedBy S` | Explored options strictly dominating the chosen option, without ID filtering |
-| `sacrificedGoals` | `sacrificedByChosen S` | Declared goals not satisfied by the chosen option; empty when none resolves |
-| `infeasibleGoals` | `infeasibleGoalIds S` | Declared goals achieved by no explored option |
-| `forcedTradeoffs` | `forcedTradeoffPairs S` | Ordered pairs of individually achievable but jointly unachievable goals |
-| `criticalConflicts` | `criticalConflictPairs S` | Ordered pairs of critical goals that are forced trade-offs |
+Every passing assessment must carry a value that meets the threshold. One good measurement does not excuse another passing assessment that lacks a value or unit. The strict policy enables these checks and also checks that every scenario has a declared threshold.
 
-`forcedTradeoffPairs` and `criticalConflictPairs` use `goalPairs`, emitting
-both orientations `(g, h)` and `(h, g)` for distinct declared goals; consumers
-needing an unordered view canonicalize pairs. Membership is characterized by
-`mem_forcedTradeoffPairs_iff`, `mem_criticalConflictPairs_iff` (including
-criticality), `mem_chosenDominatedBy_iff`, `mem_sacrificedGoals_iff`, and
-`mem_sacrificedByChosen_iff`.
-## 8. Worked examples
+Weighted analysis is separate from Boolean alignment. It uses natural-number intervals. A `GoalWeight` assigns an integer weight to a goal. A `PartialScore` gives a lower and upper bound for an option on a goal. `utilityLower` sums `low * weight` across declared goals, and `utilityUpper` sums `high * weight`. Missing scores or weights contribute zero.
 
-`Architecture/Examples/Tradeoffs.lean` defines `tradeArchitecture` with
-`latency` (critical), `cost` (critical), and `audit` (optional):
+`robustlyDominates S better worse` holds when the option IDs differ, the better option's lower utility is at least the worse option's upper utility, and the better option's upper utility is strictly greater. That strictness keeps identical intervals and upper-utility ties from being reported as dominance. `weightedChosenDominatedBy` reports options that robustly dominate the chosen option. `weightedFrontier` reports options not robustly dominated by another option. Both outputs are included in the trade-study gate report.
 
-| Study | Options and choice | Proved findings |
-|---|---|---|
-| `overconstrainedStudy` | `cacheOnly : {latency}`, `budgetOnly : {cost, audit}`; chosen `budgetOnly` | `("latency","cost") ∈ criticalConflicts`; `chosenCriticalAligned = false`; `ForcedTradeoff` for `latency`/`cost`; `Compatible` for `cost`/`audit` |
-| `dominatedStudy` | `weak : {latency, cost}`, `strong : {latency, cost, audit}`; chosen `weak` | `chosenDominatedBy = ["strong"]`; `sacrificedGoals = ["audit"]`; `chosenCriticalAligned = true`, `chosenFullyAligned = false` |
-| `alignedStudy` | Same options; chosen `strong` | All alignment flags true; `chosenDominatedBy = []`; `sacrificedGoals = []` |
-| `infeasibleStudy` | Only `weak : {latency, cost}`; chosen `weak` | `infeasibleGoals = ["audit"]`, `forcedTradeoffs = []` (a gap, not a conflict) |
+## Reading a trade report
 
-`Architecture/Examples/Validation.lean` proves
-`valid_overconstrained_trade_study` (well-formedness does not exclude critical
-conflicts), the duplicate-option behavior above, `.unknownSatisfiedGoal "only"
-"ghost-goal"` for `unknownGoalStudy`, `.chosenNotFound "missing"` for
-`missingChosenStudy`, and `.danglingReference .portContract "missing-port"` for
-`danglingContractArchitecture`.
+`analyzeTradeStudy S` returns a `TradeReport`. It records the chosen option ID and whether that ID resolves to an option. It carries the three alignment flags. It lists the chosen option's dominators, the declared goals sacrificed by the chosen option, the goals that no explored option satisfies, and the forced trade-off pairs. Critical conflicts are the subset of forced trade-offs where both goals are critical.
 
-`Architecture/Examples/Assurance.lean` provides these witnesses:
+Forced trade-off pairs are ordered. If goals `a` and `b` are in conflict, the report contains both `(a, b)` and `(b, a)`. That makes membership easy to test for either orientation, but a consumer that wants unordered pairs should canonicalize them.
 
-- `verifiedArchitecture` is valid, has no `PolicyProfile.strict` violations,
-  and is strict-accepted (`verifiedArchitecture_valid`,
-  `verifiedArchitecture_strict_accepted`, `verifiedArchitecture_strict_no_violations`).
-- `variantStudy` pairs options `latencyOnly` and `costAudit` with
-  `latencyOnlyVariant` and `costAuditVariant`; `latencyOnly_derived` and
-  `costAudit_derived` prove `derivedSatisfiedGoals` are `["latency"]` and
-  `["cost", "audit"]`. It is well formed and strict-accepted
-  (`variantStudy_well_formed`, `variantStudy_strict_accepted`).
-- `mismatchedVariantStudy` adds `"cost"` to the `latencyOnly` option;
-  `mismatchedVariant_reported` proves `.variantSatisfactionMismatch
-  "latencyOnly" "cost"` and `mismatchedVariant_not_accepted` proves rejection.
-- `verifiedWithoutSecurity` and related cases prove strict rejection for
-  missing security assignments, thresholds, modules, lifecycle records, and
-  replica policies. `mixedMeasurementArchitecture` proves the mixed
-  measured/unmeasured pass case. `baseArchitecture` is minimal-accepted and
-  standard-rejected for a missing decision record (`base_minimal_gate_accepted`,
-  `base_standard_gate_rejected`, `base_standard_missing_record`).
+The example trade studies make the distinctions concrete. An overconstrained study has one option that achieves latency and another that achieves cost and audit, with no option achieving both. That produces a critical conflict between latency and cost. A dominated study has a weak option and a strictly stronger option, so the chosen weak option is dominated and sacrifices audit even though its critical goals pass. An aligned study chooses the stronger option and has no dominators or sacrifices. An infeasible study has a goal achieved by no option, which appears as a gap rather than a conflict.
 
-Subsystem example namespaces (`Architecture.Examples.Modules`, `.Contracts`,
-`.Deployment`, `.Security`, `.Quantitative`, `.Governance`, `.Runtime`,
-`.Weighted`) contain `decide`-checked facts; see [API Reference](07-api-reference.md).
-## 9. Limits
+## A note on evidence truth
 
-- **Evidence truth is assumed.** Provenance validation checks declared source,
-  model version, and the time window at `asOf`, not authenticity or
-  correspondence to the real system. Strict policy requires expiry and
-  `artifactDigest`/`commit`/`issuer` metadata, but the CLI does not verify
-  signatures or recompute artifact digests. The CLI overrides model `asOf` with
-  trusted `--as-of`.
-- **Raw inputs remain raw.** `archOk` excludes validation and policy; use
-  `checkArchitecture`, `checkTradeStudy`, or gate reports when validation or
-  policy is required. Duplicate option IDs are validation errors; raw
-  `chosenOption` picks the first match and raw `chosenDominatedBy` reports
-  same-ID dominators.
-- **Weighted analysis is not expected utility.** Bounds use `Nat` arithmetic
-  with missing values contributing zero; there are no probabilities,
-  discounting, continuous utilities, sensitivity analysis, or weighted
-  alignment thresholds.
-- **Variants are optional unless policy requires them.** Base validation checks
-  variants only when supplied; strict policy requires variant coverage and
-  option count. Variant architectures are checked descriptions.
-- **Quantitative checks are integer comparisons on recorded observations.**
-  Every provenance-valid pass must be measured, declare a unit, and meet the
-  target; strict policy requires the observed unit to match the threshold unit.
-  There is no unit conversion, tolerance model, or measurement distribution.
-- **Trade conclusions are relative to the finite explored option set.**
-  Infeasible means no explored option achieves the goal; forced trade-off means
-  no explored option achieves both. Only the listed entry points and core
-  predicates have general reflection theorems; see
-  [Soundness and Limits](03-soundness-and-limits.md).
+Everything in this layer depends on the assessments you supply. The library checks that an assessment names a declared source, matches the model version, falls inside the verification time window, and satisfies whatever binding fields strict policy requires. It does not check that the source ran the test, that the artifact matches the digest, that the timestamp came from a trusted clock, or that the verdict is correct. The CLI reduces the risk of stale evidence by replacing the model's `asOf` with the trusted `--as-of` value. It does not make the evidence true. If you need authenticity rather than consistency, pair the model with a signed CI attestation and verify that attestation outside this checker.

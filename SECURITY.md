@@ -1,15 +1,15 @@
 # Security Policy
 
-Supported versions: `1.0.x`.
+Version `1.0.x` is supported.
 
 Report vulnerabilities privately through GitHub:
 
 https://github.com/ydnba-codes/verifiable-architecture/security/advisories/new
 
-Include the affected version or commit, operating system, command used, a minimal sanitized input, and the impact.
+Please include the affected version or commit, operating system, the command you ran, a minimal sanitized input, and the impact you observed.
 
-In scope: gate or exit-code bypasses, schema or unknown-key bypasses, waiver or baseline bypasses, crashes or unbounded resource use on crafted JSON, supply-chain issues in workflows or release assets, and unexpected file or secret disclosure in CLI output.
+Security reports are most useful when they show a concrete bypass or unsafe behavior. In scope are gate or exit-code bypasses, schema or unknown-key bypasses, waiver or baseline bypasses, crashes or unbounded resource use on crafted JSON, supply-chain problems in workflows or release assets, and unexpected disclosure of local files or secrets in CLI output.
 
-Out of scope: evidence accepted because the submitter wrote valid declared fields, missing signature verification, unmodeled runtime or security semantics, and secrets deliberately placed in input files and echoed in findings.
+The trusted input model is intentional. A model can satisfy the checker by declaring valid evidence fields, because the checker validates declarations rather than running tests or checking signatures. That is not a vulnerability by itself. Missing cryptographic signature verification and unmodeled runtime or security semantics are also documented limits, not separate defects.
 
-Run the CLI with read-only CI tokens, pass `--as-of` from the runner, and verify `SHA256SUMS` before running a release binary.
+When you run the tool, give it read-only CI tokens, pass `--as-of` from the runner, and verify the downloaded binary against `SHA256SUMS` before executing it.

@@ -1,47 +1,45 @@
 # Consistency and Independence
 
-The kernel has two metalogical results. A model of all ten axioms exists (consistency). No axiom is derivable from the other nine (independence). Both concern `Architecture` and `WellFormed` from [Kernel Axioms](01-axioms.md). Additional layers are checked by validation and policy and do not enter these theorems.
+When you define a set of rules, two questions come up before you trust the rules. Is there at least one object that follows all of them? And does any rule follow from the others, so that it adds nothing? In logic these are called consistency and independence.
 
-## Consistency
+The ten kernel axioms in this library have machine-checked answers to both questions. Consistency says a model exists. Independence says removing any one axiom admits more models than keeping all ten. Neither result says the model is complete or that the axioms are the only way to describe software architecture.
+
+## Consistency: at least one model exists
+
+The consistency theorem is short:
 
 ```lean
 theorem kernel_consistent : ∃ A : Architecture, WellFormed A
-theorem kernel_consistent_no_violations :
-    ∃ A : Architecture, WellFormed A ∧ kernelViolations A = []
 ```
 
-The witness is `baseArchitecture` in `Architecture/Kernel/Witness.lean`:
+The proof uses a witness called `baseArchitecture`. It is a small architecture with two components, `web` and `orders`, each owned by a team principal. `web` requires a port called `web.orders.req`. `orders` provides `orders.api.prov`. A synchronous connector called `web-to-orders` joins them.
 
-- components `web` and `orders`, with owners `team-web` and `team-orders`
-- required port `web.orders.req`, provided port `orders.api.prov`, synchronous connector `web-to-orders`
-- store `orders.db`, owned by `orders`, written and read only by `orders`
-- deployment unit `prod-cluster` containing both components
-- critical goal `checkout-correctness`, owned by `team-orders`
-- scenario `checkout-latency`, fitness function `ff-checkout-latency`, passing assessment from `ci-checkout` at `modelVersion := 1`, `recordedAt := 50`, `expiresAt := 200`, `observed := 120`, `observedUnit := "ms"`, at `asOf := 100`
-- decision `d-sync-checkout`, owned by `team-orders`
-- principals, evidence source, model version, and `asOf`
+The data part is equally small. There is one store, `orders.db`, owned by `orders`. `orders` is the only component that writes to it and reads from it. Both components are placed in a deployment unit called `prod-cluster`.
 
-Consistency is proved by finite reduction:
+A goal called `checkout-correctness` is marked critical and owned by `team-orders`. It has one scenario, `checkout-latency`, and one fitness function, `ff-checkout-latency`. An assessment from the declared source `ci-checkout` records a passing result at model version `1`, recorded at time `50`, expiring at time `200`, with an observed value of `120` and observed unit `ms`, checked at `asOf` time `100`.
+
+There is one decision, `d-sync-checkout`, owned by `team-orders`. The model also declares the principals, evidence source, model version, and time needed by the evidence and policy layers.
+
+Lean checks that this record satisfies all ten axioms by reduction:
 
 ```lean
 theorem baseArchitecture_wellFormed : WellFormed baseArchitecture
 theorem baseArchitecture_no_violations : kernelViolations baseArchitecture = []
 ```
 
-A concrete `A` with `WellFormed A` establishes consistency relative to Lean's logic. The proofs use kernel-checked reduction (`decide`), not compiled evaluation. The library has no project-specific Lean `axiom` or `sorry`.
+The proof uses `decide`, which reduces the finite checks in the kernel. It does not rely on compiled evaluation. The library has no project-specific Lean `axiom`, and no `sorry`.
 
-### Non-vacuity
+### The empty model is rejected
 
-`substantive` rejects the empty record, and checks fail as well as pass:
+A consistency proof is weak if the empty object satisfies everything vacuously. The `substantive` axiom prevents that. The empty record fails `substantive`, fails `archOk`, and is reported by `diagnosticIssues` through `empty_reports_substantive` and `emptyArchitecture_not_ok`.
 
-- `empty_reports_substantive` and `emptyArchitecture_not_ok`: empty record fails `substantive` and `archOk`
-- `baseArchitecture` passes validation and the minimal gate; the standard gate rejects it for a missing decision record (`base_standard_gate_rejected`, `base_standard_missing_record`)
-- `verifiedArchitecture` passes validation and the strict gate (`verifiedArchitecture_valid`, `verifiedArchitecture_strict_accepted`)
-- `staleAssessmentArchitecture` gets `.invalidProvenance`, leaves its goal unverified, and fails `archOk`
+The examples also show that the checks can fail for real reasons. `baseArchitecture` passes validation and the minimal gate, but the standard gate rejects it because it has no decision record. `verifiedArchitecture` passes validation and the strict gate. `staleAssessmentArchitecture` gets an invalid-provenance problem, leaves its goal unverified, and fails `archOk`. These facts are all checked by `decide` in the example modules.
 
-## Independence
+## Independence: no rule is redundant
 
-An axiom is independent when some architecture satisfies every other kernel axiom and fails it:
+Independence is a statement about derivability. An axiom `ax` is independent when some model satisfies every other kernel axiom and fails `ax`. If the other nine axioms implied `ax`, no such model could exist.
+
+The Lean definition is:
 
 ```lean
 def Independent (ax : KernelAxiom) : Prop :=
@@ -49,61 +47,46 @@ def Independent (ax : KernelAxiom) : Prop :=
     (∀ b ∈ kernelAxioms, b ≠ ax → Holds b A) ∧ ¬ Holds ax A
 ```
 
-The executable witness predicate is reflected by `isIndependenceWitness_iff`:
+For each axiom, the library builds a witness by changing one part of `baseArchitecture`. The executable predicate `isIndependenceWitness` checks that exactly the target axiom fails, and `isIndependenceWitness_iff` relates it to the proposition. Each witness is proved by `decide`. The individual theorems are named `independent_uniqueIds`, `independent_componentOwner`, and so on through `independent_substantive`. They combine into `kernel_independent`, and a general theorem called `removing_any_axiom_enlarges_models` states that removing any axiom admits a model that the full set rejects.
 
-```lean
-def checkAllExcept (ax : KernelAxiom) (A : Architecture) : Bool :=
-  (kernelAxioms.filter (fun b => b != ax)).all (fun b => checkAxiom b A)
+Here is what each witness does.
 
-def isIndependenceWitness (ax : KernelAxiom) (A : Architecture) : Bool :=
-  checkAllExcept ax A && !checkAxiom ax A
+For `uniqueIds`, the witness appends a duplicate `web.orders.req` port. The duplicate breaks uniqueness, while other checks that look up a port still find the first valid one.
 
-theorem isIndependenceWitness_iff (ax : KernelAxiom) (A : Architecture) :
-    isIndependenceWitness ax A = true ↔
-      (∀ b ∈ kernelAxioms, b ≠ ax → Holds b A) ∧ ¬ Holds ax A
-```
+For `componentOwner`, the witness keeps only the `orders` ownership entry. Component `web` is left without an owner. The rest of the model is unchanged.
 
-Each witness is checked by `decide`, giving one theorem per axiom (`independent_uniqueIds` through `independent_substantive`). The combined result:
+For `interfaceValidity`, the witness points the connector's server endpoint at `web.orders.req`. That port exists, but it is required rather than provided. Other axioms ignore connector direction.
 
-```lean
-theorem kernel_independent :
-    ∀ ax ∈ kernelAxioms, Independent ax
+For `dataSovereignty`, the witness adds a write from `web` to `orders.db`. The writer is a declared component and the store exists, but `web` does not own the store.
 
-theorem removing_any_axiom_enlarges_models
-    (ax : KernelAxiom) (hax : ax ∈ kernelAxioms) :
-    ∃ A : Architecture,
-      (∀ b ∈ kernelAxioms, b ≠ ax → Holds b A) ∧ ¬ Holds ax A
-```
+For `deploymentTotal`, the witness keeps only the placement for `web`. Component `orders` is no longer placed anywhere.
 
-### Witnesses
+For `goalOwner`, the witness empties `goalOwners`. The goal, scenario, fitness function, and assessment are still valid references.
 
-Each `broken*` witness is `baseArchitecture` with one change. `emptyArchitecture` is `{}`.
+For `goalMeasurable`, the witness adds a new owned goal with no scenario. The goal is unique and owned, but it has no measurable scenario.
 
-| Axiom | Witness | Change | Only failed axiom |
-|---|---|---|---|
-| `uniqueIds` | `brokenUniqueIds` | Append duplicate port `web.orders.req` | Duplicate port ID; other checks use the first copy |
-| `componentOwner` | `brokenComponentOwner` | Keep only the `orders` ownership entry | `web` has no owner |
-| `interfaceValidity` | `brokenInterfaceValidity` | Set connector server to `web.orders.req` | Endpoint exists but is required, not provided |
-| `dataSovereignty` | `brokenDataSovereignty` | Append write `web -> orders.db` | Non-owner writes |
-| `deploymentTotal` | `brokenDeploymentTotal` | Keep only the `web` placement | `orders` is not placed |
-| `goalOwner` | `brokenGoalOwner` | Empty `goalOwners` | Goal has no owner |
-| `goalMeasurable` | `brokenGoalMeasurable` | Add an owned goal with no scenario | New goal has no scenario |
-| `verificationGrounded` | `brokenVerificationGrounded` | Empty `fitnessFunctions` | Scenario has no fitness function |
-| `decisionOwner` | `brokenDecisionOwner` | Add decision `d-new` without owner | New decision has no owner |
-| `substantive` | `emptyArchitecture` | `{}` | Universal axioms hold vacuously; no components or goals |
+For `verificationGrounded`, the witness empties `fitnessFunctions`. The scenario still exists, and the assessment still references it, but there is no fitness function connecting the scenario to a verification mechanism.
 
-For each row, `isIndependenceWitness <axiom> <witness> = true` is proved by `decide`.
+For `decisionOwner`, the witness adds a decision without an owner. All other sorts stay intact.
 
-### Reading independence
+For `substantive`, the witness is the empty record. The universal axioms hold vacuously because there are no components, owners, goals, or references to check.
 
-Independence means no kernel axiom is redundant. Removing any axiom admits more architectures. In model-theoretic terms, if the other nine implied `ax`, no model could satisfy them and falsify `ax`.
+## What independence does and does not say
 
-It does not mean the axioms are conceptually unrelated. `uniqueIds` supports interpretation of the other predicates, ownership and deployment share component references, and goal and verification predicates form a traceability chain. The result is about derivability in the fixed `Holds` system.
+Independence means no kernel axiom is logically redundant relative to the others. Every one of the ten rules has a model that fails it while satisfying the rest. In model-theoretic terms, if the other nine implied an axiom, that model could not exist.
 
-It also does not show that ten axioms are minimal or sufficient for every architectural property. Consistency and independence show joint satisfiability and non-redundancy.
+It does not mean the rules talk about unrelated topics. `uniqueIds` supports the meaning of every reference-based predicate. Ownership and deployment both mention components. Goal, scenario, fitness-function, and assessment references form a traceability chain. Independence is a fact about derivability in this fixed system, not a claim that the concepts are independent in real architecture practice.
 
-### Additional layers
+It also does not prove that ten is the smallest or best possible set of rules. Consistency and independence tell you the set is satisfiable and non-redundant. They do not tell you that it covers every property you care about. For example, the kernel does not require cross-owner reads to be forbidden, does not require decisions to exist, and does not connect components to real source code. Those decisions are left to policy, evidence, validation, and the optional layers.
 
-The ten predicates range over the core carrier fields in [Kernel Axioms](01-axioms.md). Additional fields are defaulted in the kernel witnesses and checked by validation, evidence semantics, and policy profiles. `PolicyProfile.strict` is configuration, not an axiom. `architectureValidationProblems` rejects the `broken*` and empty witnesses because it includes kernel violations. `baseArchitecture` passes validation but not the standard policy gate. Adding checks on additional fields leaves `Holds`, `WellFormed`, and the consistency and independence witnesses unchanged. Promoting a layer constraint to `KernelAxiom` requires new consistency and independence proofs.
+## How the optional layers fit
 
-See [Soundness and Limits](03-soundness-and-limits.md) and [Evidence and Trade-offs](04-evidence-and-tradeoffs.md).
+The ten kernel axioms range over the core fields described in [The Kernel Axioms](01-axioms.md). Fields for modules, contracts, environments, security, thresholds, provenance, governance, and trade studies default to empty in the kernel witnesses. Validation and policy inspect those fields separately.
+
+This separation is useful for two reasons. First, the kernel proof stays small enough to understand. Second, teams can turn policy checks on or off without changing the meaning of `WellFormed`. The strict profile enables many additional checks, but it is still a `PolicyProfile` value, not a new axiom.
+
+The validation problem list includes kernel violations, so the witnesses that break a kernel axiom are also rejected by `architectureValid`. `baseArchitecture` passes validation but fails the standard policy gate because it lacks a decision record. If you want to promote an optional-layer rule into the kernel, you have to add a new `KernelAxiom` constructor, prove consistency with the larger set, and build fresh independence witnesses. The [Extending the Library](08-extending.md) guide walks through that process.
+
+## Reading the rest of the docs
+
+[The Kernel Axioms](01-axioms.md) defines the carrier and the ten rules. [Soundness and Limits](03-soundness-and-limits.md) explains which semantic checks have general reflection theorems and which are executable checks with examples. [Evidence and Trade-offs](04-evidence-and-tradeoffs.md) shows how the evidence and trade-study layers work on top of the same carrier.

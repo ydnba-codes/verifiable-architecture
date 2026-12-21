@@ -1,63 +1,56 @@
 # JSON, CLI, and Policy
 
-## JSON
+This page is the hands-on guide to the tool. It explains how the JSON is read, how the command line behaves, how policies and waivers work, and how runtime reconciliation fits in. The goal is that you can open a terminal, create a model, run a gate, and understand every field in the output.
 
-`Architecture.IO.Json` defines parsers, default merging, validation helpers, and encoders for `Architecture`, `TradeStudy`, `PolicyProfile`, `RuntimeObservation`, and `BaselineFile`.
+## Reading JSON
 
-Parsing runs in two steps: reject unknown keys, then fill omitted optional fields from defaults. Required fields are never synthesized. Unknown keys fail with a JSON Pointer path such as `$.assessments[0].expires_at`. `--allow-unknown-fields` skips this check; library callers use `parseArchitectureJsonWith true`.
+The checker reads `Architecture`, `TradeStudy`, `PolicyProfile`, `RuntimeObservation`, and `BaselineFile` values from JSON. `Architecture.IO.Json` contains the parsers, the validator helpers, the default merging, and the encoders.
 
-Default templates apply to `Assessment` (`expiresAt`, `observed`, `observedUnit`, `artifactDigest`, `commit`, `issuer`, `signature`), `LifecycleRecord` (`replacedBy`), `Waiver` (`rule`), `ZoneGateway` (`approver`, `expiresAt`), `RuntimeObservation` (`environment`, `collectedAt`, `source`, `digest`), and `ComponentArtifact` (`digest`). `$schema` is allowed at the root of Architecture and TradeStudy objects.
+Parsing happens in two steps. First the parser checks every object against the expected field set. If an object contains a key that is not part of the model, parsing stops and reports the JSON Pointer path. For example, a misspelled `expires_at` inside the first assessment produces an error at `$.assessments[0].expires_at`. This prevents a typo from silently weakening a policy gate.
 
-Closed Draft 2020-12 schemas are under `schema/`:
+Second, the parser fills omitted optional fields from default templates. Top-level architecture fields with defaults can be omitted. Optional fields inside assessments, lifecycle records, waivers, gateways, observations, and component artifacts are filled by dedicated templates. Required fields inside array elements are never synthesized. If a required field such as `artifactVersion` is missing from an assessment, decoding fails.
 
-| File | Contents |
-|---|---|
-| `architecture.schema.json` | `Architecture` and nested entities |
-| `trade-study.schema.json` | `TradeStudy`, options, weights, scores, variants |
-| `policy-profile.schema.json` | Partial or complete policy files |
-| `baseline.schema.json` | Fingerprinted baseline |
-| `runtime-observations.schema.json` | Observation array |
-| `architecture-report.schema.json` | Architecture CLI report |
-| `trade-report.schema.json` | Trade-study CLI report |
-| `reconcile-report.schema.json` | Reconciliation CLI report |
-| `error.schema.json` | CLI error envelope |
+The `--allow-unknown-fields` flag skips the unknown-key check. Library callers can use the `...With true` variants, such as `parseArchitectureJsonWith true`. Most users should leave strict checking on.
 
-`scripts/check_schemas.py` validates the schemas, examples, CLI outputs, errors, baselines, waivers, reconciliation, and output formats.
+Root `Architecture` and `TradeStudy` objects can include `$schema` so editors can offer validation and completion. Examples in `examples/` include that key.
 
-## CLI
+## Schemas
+
+The schemas live under `schema/` and use JSON Schema Draft 2020-12. Every object is closed with `additionalProperties: false`.
+
+`architecture.schema.json` describes the carrier and its nested entities. `trade-study.schema.json` describes trade studies, options, weights, scores, and variants. `policy-profile.schema.json` describes a partial or complete policy file. `baseline.schema.json` describes a fingerprint baseline. `runtime-observations.schema.json` describes the observation array.
+
+Four more schemas describe CLI output. `architecture-report.schema.json`, `trade-report.schema.json`, and `reconcile-report.schema.json` cover the successful report envelopes. `error.schema.json` covers the error envelope written to stderr.
+
+The schema for `Assessment` marks `expiresAt`, `observed`, `observedUnit`, `artifactDigest`, `commit`, `issuer`, and `signature` as optional. Strict policy requires expiry and the digest, commit, and issuer fields. The optional signature field is part of the interchange shape, but the CLI does not verify it.
+
+`scripts/check_schemas.py` is an independent validator. It checks the schemas, validates the example fixtures, runs the compiled CLI, and validates the reports, errors, baselines, policies, and output formats that come back. It has no third-party Python dependencies.
+
+## The command line
+
+The binary is called `architecture-check`. Every gate command takes a file and a trusted time.
 
 ```text
 architecture-check validate-architecture FILE --as-of UNIX [options]
 architecture-check validate-trade FILE --as-of UNIX [options]
 architecture-check reconcile-architecture FILE OBSERVATIONS --as-of UNIX [options]
-architecture-check show-policy [--minimal|--standard|--strict] [--output FILE]
-architecture-check init [--output FILE]
-architecture-check explain CODE
-architecture-check --help | --version
 ```
 
-`--as-of` is required for gate and reconcile commands and replaces the model's `asOf`. `FILE` can be `-` for stdin. Flags can appear in any order.
+The package also provides `show-policy`, `init`, `explain`, `--help`, and `--version`. The file argument can be `-` to read from stdin. Flags can appear before or after the file.
 
-| Option | Meaning |
-|---|---|
-| `--minimal`, `--standard`, `--strict`, `--profile NAME` | Policy preset (default `standard`) |
-| `--policy FILE` | Partial policy JSON overlaid on `PolicyProfile.standard`; cannot be combined with preset flags |
-| `--as-of UNIX` | Trusted verification time |
-| `--format json\|pretty\|sarif\|junit` | Output format (default `json`) |
-| `--output FILE` | Write output to a file |
-| `--baseline FILE` / `--write-baseline FILE` | Apply or write a baseline |
-| `--max-observation-age SECONDS` | Reconciliation freshness limit (default `3600`) |
-| `--allow-unknown-fields` | Skip unknown-key rejection |
+`--as-of` is not optional for gate and reconcile commands. Its value replaces the `asOf` field inside the model before any freshness check runs. Use the runner's clock in CI, not a timestamp copied from the file. If the model is a fixture with historical timestamps, pass the matching time explicitly, such as `--as-of 100`.
 
-| Exit | Meaning |
-|---|---|
-| `0` | Accepted or clean |
-| `1` | Rejected, policy failure, or drift |
-| `2` | Usage error |
-| `3` | I/O error |
-| `4` | JSON parse, unknown-key, or decode error |
+The policy options are `--minimal`, `--standard`, `--strict`, `--profile NAME`, and `--policy FILE`. The first three choose a built-in preset. `--policy` loads a partial JSON policy overlaid on the standard profile. A custom policy cannot be combined with a preset flag because it already starts from the standard profile.
 
-Reports go to stdout or `--output`. Errors go to stderr and never print a report on stdout:
+The output options are `--format` and `--output`. `--format json` is the default and produces a compact machine report with a deterministic key order. `--format pretty` prints a grouped text summary for a terminal. `--format sarif` emits SARIF 2.1.0 for `validate-architecture`, suitable for code scanning. `--format junit` emits a JUnit testsuite with one testcase and failure details. `--output FILE` writes the selected format to a file instead of stdout.
+
+`--max-observation-age` sets the freshness bound for reconciliation, in seconds. The default is one hour. `--baseline` applies a saved baseline, and `--write-baseline` writes one from the current findings. `--allow-unknown-fields` disables unknown-key rejection.
+
+### Exit codes and errors
+
+The process exit code is the quick signal for scripts. `0` means the model was accepted or reconciliation was clean. `1` means the model was rejected, a policy failed, or runtime drift was found. `2` means a usage error such as a missing argument or an invalid flag. `3` means a file could not be read or written. `4` means the input was not valid JSON, contained an unknown key, or could not be decoded.
+
+When the command fails before producing a report, it writes a JSON error to stderr and nothing to stdout:
 
 ```json
 {
@@ -65,115 +58,111 @@ Reports go to stdout or `--output`. Errors go to stderr and never print a report
   "toolVersion": "1.0.0",
   "command": "validate-architecture",
   "accepted": false,
-  "error": {"code": "DECODE_ERROR", "message": "unknown field at $.assessments[0].expires_at"}
+  "error": {
+    "code": "DECODE_ERROR",
+    "message": "unknown field at $.assessments[0].expires_at"
+  }
 }
 ```
 
-JSON reports add envelope fields to the report object: `schemaVersion`, `toolVersion`, `command`, `inputPath`, `inputSha256`, `modelSha256`, `policySha256`, `profileName`, `asOf`, `timeSource`, `accepted`, and `rawAccepted`. Architecture reports also have `baselineApplied`, `baselineEntries`, `baselinedFindings`, `waivedPolicyViolationCount`, and optional `baselineWritten`. Reconcile reports have `observationsPath`, `observationsSha256`, and `maxObservationAge`.
+The `accepted` field is false in error envelopes. Reports go to stdout or `--output`. Keeping errors on stderr makes it safe to pipe the report into another tool.
 
-Report types:
+### What the reports contain
 
-- `ArchitectureGateReport`: `profile`, `architectureValid`, `kernelOk`, `aligned`, `archOk`, `validationProblems`, `diagnosticIssues`, `invalidAssessments`, `policyViolations`, `waivedPolicyViolations`, `accepted`.
-- `TradeStudyGateReport`: `profile`, `problems`, `wellFormed`, `report`, `weightedFrontier`, `weightedChosenDominatedBy`, `accepted`.
-- `RuntimeReconciliationReport`: `profile`, `architectureValid`, `gateAccepted`, `policyViolations`, `issues`, `clean`.
+Every JSON report adds envelope fields to the gate report. They include `schemaVersion`, `toolVersion`, `command`, `inputPath`, `inputSha256`, `modelSha256`, `policySha256`, `profileName`, `asOf`, `timeSource`, `accepted`, and `rawAccepted`. The three hashes are SHA-256 hex strings. `timeSource` is `"cli"` because the timestamp came from `--as-of`.
 
-`--format pretty` prints a grouped summary. `--format sarif` emits SARIF 2.1.0 for `validate-architecture`. `--format junit` emits one testcase with failure details.
+Architecture reports also include `baselineApplied`, `baselineEntries`, `baselinedFindings`, `waivedPolicyViolationCount`, and an optional `baselineWritten` path. Reconciliation reports include `observationsPath`, `observationsSha256`, and `maxObservationAge`.
 
-`show-policy` prints a resolved profile. `init` writes a starter model that passes `standard` at `--as-of 10`. `explain CODE` prints remediation text for common codes.
+The underlying `ArchitectureGateReport` contains `profile`, `architectureValid`, `kernelOk`, `aligned`, `archOk`, `validationProblems`, `diagnosticIssues`, `invalidAssessments`, `policyViolations`, `waivedPolicyViolations`, and `accepted`. A `TradeStudyGateReport` contains `profile`, `problems`, `wellFormed`, `report`, `weightedFrontier`, `weightedChosenDominatedBy`, and `accepted`. A `RuntimeReconciliationReport` contains `profile`, `architectureValid`, `gateAccepted`, `policyViolations`, `issues`, and `clean`.
 
-## Fixtures
+### Starting and inspecting models
 
-| Fixture | Expected result |
-|---|---|
-| `verified_architecture.json` | Strict gate accepts |
-| `invalid_architecture.json` | Rejects with kernel and diagnostic findings |
-| `minimal_architecture.json` | Minimal gate accepts |
-| `verified_trade_study.json` | Strict trade gate accepts |
-| `minimal_trade_study.json` | Standard trade gate accepts |
-| `duplicate_option_trade_study.json` | Rejects with `duplicateOption` |
-| `malformed.json` | Exit 4, `DECODE_ERROR` |
-| `typo_unknown_field.json` | Exit 4, unknown field at assessment |
-| `runtime_observations.json` | Clean reconcile |
-| `runtime_observations_drifted.json` | Drift, exit 1 |
-| `custom_policy.json` | Rejects verified architecture under added minimums |
-| `schema_invalid_assessment.json` | Exit 4, missing required fields |
-| `schema_invalid_trade_study.json` | Exit 4, missing `architecture` |
-| `schema_invalid_variant.json` | Exit 4, missing variant `architecture` |
+`init` writes a small starter architecture with `$schema` set. It passes the standard gate at `--as-of 10`, which makes it useful for testing your setup before you replace the component with your own system.
 
-`scripts/check_schemas.py` also generates cases for baseline write/apply, matching and non-matching waivers, evidence binding, freshness, partial observations, exit codes, stdin, flag order, SARIF, JUnit, pretty output, init, help, version, `show-policy`, `explain`, and a 200-component model.
+`show-policy` prints a resolved policy profile as JSON. You can use it to inspect what `--minimal`, `--standard`, or `--strict` actually enables, or as a starting point for a custom policy file.
+
+`explain CODE` prints a short remediation note for common codes such as `selfConnector`, `unauthorizedCrossZone`, `unboundEvidence`, `coverageShortfall`, `missingPlacement`, `staleObservation`, and `conflictingObservation`.
 
 ## Runtime reconciliation
 
-`RuntimeObservation` has required `component`, `unit`, and `artifactVersion`, plus optional `environment`, `collectedAt`, `source`, and `digest`. `ComponentArtifact` declares expected `version` and optional `digest` per component.
+Runtime observations are a JSON array. Each observation has a required `component`, `unit`, and `artifactVersion`. It can also provide `environment`, `collectedAt`, `source`, and `digest`.
 
-`runtimeIssuesFor A now maxAge requireProvenance observations` reports:
+```json
+[
+  {
+    "component": "web",
+    "unit": "prod-cluster",
+    "artifactVersion": 1,
+    "collectedAt": 95,
+    "source": "prod-collector",
+    "digest": "sha256:web-v1"
+  }
+]
+```
 
-- `unknownComponent`, `unknownUnit`, `unplacedObservation`
-- `versionMismatch` against `ComponentArtifact.version`, falling back to `modelVersion`
-- `digestMismatch`, `environmentMismatch`
-- `duplicateObservation`, `conflictingObservation`
-- `missingPlacement`, `missingComponent`
-- `missingObservationSource`, `missingObservationTimestamp`, `futureObservation`, `staleObservation` when provenance checks are enabled
+A model can declare expected versions and digests for components through `componentArtifacts`. If a component has no entry there, its expected version falls back to the model's `modelVersion`.
 
-`runtimeReconciliationReportWith P now maxAge requireProvenance A observations` sets `gateAccepted` from `gateReport P A` and `clean := gateAccepted && issues.isEmpty`. The CLI passes `--as-of` as `now`, `--max-observation-age`, and enables provenance checks.
+`runtimeIssuesFor A now maxAge requireProvenance observations` compares the observations with the model. It reports unknown components, unknown units, unplaced component/unit pairs, version mismatches, digest mismatches, environment mismatches, duplicate observations, conflicting observations, missing placements, missing components, missing observation sources, missing observation timestamps, future timestamps, and stale observations.
+
+A repeated component/unit pair is a duplicate. It becomes a conflict when the repeated entries disagree about version or digest. A declared placement with no matching observation is a missing placement. A component with no placements and no observation is a missing component. When provenance checking is on, observations need a source and a collection timestamp, and the age against `now` must stay within `maxAge`.
+
+`runtimeReconciliationReportWith P now maxAge requireProvenance A observations` includes the selected policy gate in the result. `clean` means `gateAccepted && issues.isEmpty`. A structurally valid model with an unverified goal or an unwaived policy violation is not clean. The CLI passes trusted `--as-of` as `now`, uses `--max-observation-age`, and enables provenance checking.
 
 ## Validation
 
-`Validation.lean` defines `ValidationProblem` (`kernelAxiom`, `duplicateEntity`, `danglingReference`, `invalidConstraint`), `EntitySort`, `ConstraintCode`, `architectureValidationProblems`, `architectureValid`, `CheckedArchitecture`, `checkArchitecture`, `tradeStudyProblems`, `tradeStudyWellFormed`, `CheckedTradeStudy`, and `checkTradeStudy`.
+`ValidationProblem` has four shapes: `kernelAxiom`, `duplicateEntity`, `danglingReference`, and `invalidConstraint`. `architectureValidationProblems` collects kernel violations and adds structural checks across the optional layers: duplicate principals, modules, layers, module assignments, port contracts, environments, environment units, failure domains, unit domains, replica policies, trust zones, component zones, store classifications, component clearances, zone gateways, thresholds, evidence sources, assessment references, decision records, decision links, lifecycle records, migrations, and waivers. It also reports invalid evidence provenance and constraint failures such as a separation requirement pairing a component with itself.
 
-`tradeStudyProblems` covers architecture problems, duplicate options, unknown or duplicate satisfied goals, missing chosen options, goal weights, weighted options, score goals, score intervals, variant coverage, variant architecture problems, and variant satisfaction mismatches.
+`architectureValid A` is true exactly when that list is empty. `checkArchitecture` returns either the problem list or a `CheckedArchitecture` wrapper carrying a proof that validation passed.
 
-## Policy
+Trade studies use `tradeStudyProblems`. It wraps architecture problems and adds duplicate option IDs, unknown or duplicate satisfied goals, a chosen option that does not exist, duplicate or unknown goal weights, duplicate or unknown weighted options, unknown score goals, duplicate score goals, invalid score intervals, duplicate or unknown variants, missing variants after variants are used, invalid variant architectures, and variant satisfaction mismatches. `tradeStudyWellFormed` checks whether that list is empty, and `checkTradeStudy` returns a proof-carrying `CheckedTradeStudy`.
 
-`PolicyProfile` fields and defaults:
+## Policy profiles
 
-| Field | Default | minimal | standard | strict |
-|---|---|---|---|---|
-| `requireOwnerPrincipals` | true | false | true | true |
-| `requireDecisionRecords` | false | false | true | true |
-| `requireDecisionLinks` | false | false | true | true |
-| `requireNoCrossOwnerReads` | false | false | false | true |
-| `requireModulePolicy` | false | false | true | true |
-| `forbidSelfConnectors` | false | false | false | true |
-| `requireConnectorContracts` | false | false | false | true |
-| `requireDeploymentDomains` | false | false | false | true |
-| `requireSecurityPolicy` | false | false | false | true |
-| `requireQuantitativeTargets` | false | false | false | true |
-| `rejectExpiredWaivers` | true | false | true | true |
-| `rejectRetiredInUse` | true | false | true | true |
-| `rejectDeprecatedWithoutReplacement` | false | false | false | true |
-| `rejectIncompleteMigrations` | false | false | false | true |
-| `requireOptionVariants` | false | false | false | true |
-| `requireModuleCoverage` | false | false | false | true |
-| `requireLifecycleCoverage` | false | false | false | true |
-| `requireEvidenceExpiry` | false | false | false | true |
-| `requireEvidenceBinding` | false | false | false | true |
-| `minComponents` | 0 | 0 | 1 | 1 |
-| `minGoals` | 0 | 0 | 1 | 1 |
-| `minScenarios` | 0 | 0 | 1 | 1 |
-| `minDecisions` | 0 | 0 | 0 | 1 |
-| `minTradeOptions` | 0 | 0 | 0 | 2 |
+A `PolicyProfile` is a record of flags and minimum counts. The three presets are cumulative.
 
-Custom policy files are partial JSON objects overlaid on `PolicyProfile.standard`.
+`minimal` turns off the optional owner-principal check and the expired-waiver and retired-in-use checks. It still runs the kernel, validation, and `archOk`. It is useful for a first look or for a repository that has not yet added governance metadata.
 
-Fields used by checks:
+`standard` adds owner principals, decision records, decision links, module policy, expired-waiver hygiene, and retired-in-use hygiene. It also sets minimum counts of one component, one goal, and one scenario. This is the default profile.
 
-- `DecisionRecord.status`: only `.accepted` records satisfy policy.
-- `ScenarioThreshold.unit`: strict evidence needs matching `observedUnit`.
-- `TrustZone.trustLevel`: a cross-zone connector cannot lower trust.
-- `ZoneGateway.approver` and `expiresAt`: approval needs a declared principal approver and `A.asOf <= expiresAt`.
-- `Environment.kind`: production environments need a unit with a failure domain.
-- `Waiver.subject`, `rule`, and `expiresAt`: waivers are matched and time-bounded.
+`strict` enables the remaining policy checks. It requires connector contracts, forbids self-connectors, checks cross-owner reads, requires deployment domains and replica coverage, enables security policy, requires quantitative targets, rejects deprecated components without replacements and incomplete migrations, requires option variants for trade studies, and asks for metadata coverage. It also enables evidence expiry and evidence binding checks. The minimum counts rise to one decision and two trade options.
 
-`rawPolicyViolations` computes violations. `policyViolations` filters them through active waivers. `waivedPolicyViolations` lists suppressed findings.
+The profile fields are all booleans except the count fields. The schema in `schema/policy-profile.schema.json` lists them with defaults. A policy file is partial; omitted fields inherit from `PolicyProfile.standard`. For example:
 
-Baselines store SHA-256 fingerprints of validation, policy, and goal findings. `--baseline` accepts only recorded fingerprints. New findings fail. Kernel violations cannot be baselined. `--write-baseline` writes the baseline and evaluates with it applied.
+```json
+{
+  "minDecisions": 2,
+  "minTradeOptions": 3,
+  "requireEvidenceExpiry": true
+}
+```
 
-## Limits
+Policy checks also use several fields that used to be descriptive metadata. Only an `.accepted` `DecisionRecord` satisfies a decision. A passing assessment must carry an observed unit that matches the scenario threshold unit. A cross-zone connector needs a `ZoneGateway` with `approved = true`, a declared principal as `approver`, and `expiresAt >= A.asOf`, and a connector that lowers trust is rejected even with approval. A production environment must have at least one unit assigned to a failure domain. A waiver only applies when it is unexpired, its optional `rule` matches, and its `subject` matches the violation.
 
-- Evidence binding fields, approver IDs, and signatures are declared metadata. The CLI does not verify signatures or artifact bytes.
-- Custom policies do not add new predicates; new checks need Lean changes.
-- Trade-study gates check trade problems and variant/option coverage. They do not apply every architecture policy to the embedded architecture.
-- There are no importers for source code, IaC, OpenAPI, C4, or Backstage.
-- `Environment.kind` is used only for production failure-domain coverage.
-- There is no JSON round-trip theorem in Lean.
+`rawPolicyViolations` computes the full list. `policyViolations` removes violations matched by an active waiver. `waivedPolicyViolations` keeps the suppressed findings so an audit can still see them.
+
+## Waivers
+
+A waiver is meant to be temporary and visible. It has an `id`, `subject`, `owner`, `reason`, `expiresAt`, and optional `rule`.
+
+```json
+{
+  "id": "w-checkout-latency-expiry",
+  "subject": "checkout-latency",
+  "owner": "team-compliance",
+  "reason": "CI evidence migration window",
+  "expiresAt": 200,
+  "rule": "evidenceWithoutExpiry"
+}
+```
+
+When the gate runs at trusted time `100`, this waiver can suppress an `evidenceWithoutExpiry` violation for subject `checkout-latency`. At time `201`, it is expired and no longer suppresses anything. A different rule or subject does not match. The report shows the raw finding was waived and increments the waived count, which makes it harder to hide debt silently.
+
+## Baselines
+
+A baseline lets a legacy repository adopt the gate without fixing every existing finding on day one. It stores SHA-256 fingerprints of current validation, policy, and goal findings. `--write-baseline FILE` writes those fingerprints and evaluates the model as if they were already accepted. `--baseline FILE` loads a saved baseline and accepts only the exact recorded findings. A new finding still fails the gate.
+
+Kernel violations remain blocking even with a baseline. The baseline is a CLI feature that stores fingerprints of findings; it is not a kernel rule. That keeps the Lean gate semantics small and puts the adoption workflow in the tool where it can be inspected and tested.
+
+## Limits of this layer
+
+Evidence binding fields and gateway approvers are declared metadata. The CLI checks presence and consistency; it does not verify cryptographic signatures or recompute artifact digests. Custom policy files configure existing predicates; adding a new predicate requires a Lean change. Trade-study gates check trade-study problems and variant/option coverage, not every architecture-layer policy on the embedded architecture. There are no source, IaC, OpenAPI, C4, or Backstage importers. JSON and CLI behavior are covered by tests, not by a general Lean round-trip proof.

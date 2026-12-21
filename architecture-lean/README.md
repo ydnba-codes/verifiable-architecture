@@ -1,44 +1,36 @@
 # Verifiable Architecture: Lean Library
 
-Lean 4 library, CLI, JSON schemas, and proofs for finite software architecture models.
+This folder contains the Lean 4 library, the command-line checker, the JSON schemas, and the tests. The root [README](../README.md) explains how to use the agent skill and the released binary. This page is for working with the library itself or embedding it in Lean.
 
-For agent-driven use, install the [verifiable-architecture skill](../skills/verifiable-architecture/SKILL.md).
+## The idea in one page
 
-- Lean `v4.37.1`, no external dependencies, no Mathlib
-- Ten kernel axioms with consistency and independence proofs
-- `architecture-check` CLI and Lean API
-- Closed JSON schemas and independent schema/CLI contract tests
+A software architecture is hard to check with a compiler because it lives in diagrams, documents, and conventions. This library gives the description a precise shape. An `Architecture` is a record of finite lists: components and owners, ports and connectors, stores and access edges, deployment units and placements, goals and evidence, decisions, and optional metadata for modules, contracts, deployment domains, security, thresholds, governance, and trade studies.
 
-## Build
+Given that record, most questions become small computations. Does every component have an owner? Does each connector join a required port to a provided port? Is each store written only by its owner? Does every goal have a measurable scenario and a recorded assessment? Is the assessment fresh at the time of the gate? Is a connector allowed to cross a trust-zone boundary? Are two design options in a trade study mutually exclusive?
+
+The library answers those questions with total Lean functions. Some of those functions are connected to declarative propositions by proofs. The kernel, the diagnostics layer, validation entry points, and gate acceptance have reflection or soundness theorems. The additional layers are decidable checks covered by examples and tests. The distinction is explained in [Soundness and Limits](docs/03-soundness-and-limits.md).
+
+## Build and run
+
+The toolchain is pinned in `lean-toolchain` to Lean 4.37.1. If you do not have Lean installed, install elan, then run:
 
 ```bash
 export PATH="$HOME/.elan/bin:$PATH"
 lake build architecture-check
-lake exe architecture-demo
+./.lake/build/bin/architecture-check --version
+```
+
+Run the full verification suite with:
+
+```bash
 ./scripts/verify.sh
 ```
 
-The released binary requires no Lean install. See the root [README](../README.md) for downloads.
+The script checks proof shortcuts, extension invariants, documentation links, the Lean build, the axiom audit, the demo, the schema and CLI contract tests, and a few smoke tests. You can also run `lake exe architecture-demo` to see diagnostics and gate results for the example models.
 
-## CLI
+## Try the checker
 
-```text
-architecture-check validate-architecture FILE --as-of UNIX [options]
-architecture-check validate-trade FILE --as-of UNIX [options]
-architecture-check reconcile-architecture FILE OBSERVATIONS --as-of UNIX [options]
-architecture-check show-policy [--minimal|--standard|--strict] [--output FILE]
-architecture-check init [--output FILE]
-architecture-check explain CODE
-architecture-check --help | --version
-```
-
-`--as-of` is required for gate and reconcile commands. `FILE` can be `-` for stdin.
-
-Options: `--minimal`, `--standard`, `--strict`, `--profile NAME`, `--policy FILE`, `--format json|pretty|sarif|junit`, `--output FILE`, `--baseline FILE`, `--write-baseline FILE`, `--max-observation-age SECONDS`, `--allow-unknown-fields`.
-
-Exit codes: `0` accepted or clean, `1` rejected or drift, `2` usage, `3` I/O, `4` parse/decode. Errors are JSON on stderr. Reports include `schemaVersion`, `toolVersion`, input/model/policy SHA-256, profile, and `asOf`.
-
-Examples:
+The CLI has three operating commands: `validate-architecture`, `validate-trade`, and `reconcile-architecture`. Every one of them takes a trusted time with `--as-of`. The CLI replaces the model's `asOf` field with that value before checking evidence freshness.
 
 ```bash
 lake exe architecture-check validate-architecture examples/verified_architecture.json --strict --as-of 100
@@ -46,60 +38,54 @@ lake exe architecture-check validate-trade examples/verified_trade_study.json --
 lake exe architecture-check reconcile-architecture examples/verified_architecture.json examples/runtime_observations.json --strict --as-of 100
 ```
 
-## What gets checked
+The helper command `init` writes a starter model. `show-policy` prints a resolved policy profile, and `explain CODE` prints a short remediation note for common violation codes. The full command reference, exit codes, JSON envelopes, and output formats are in [JSON, CLI, and Policy](docs/06-json-cli-policy.md).
 
-| Area | Checks |
-|---|---|
-| Kernel | Unique IDs, ownership, port/connector direction, data sovereignty, deployment grounding, goal traceability, decision ownership, non-vacuity |
-| Evidence | Source declaration, model version, freshness, expiry, verdict conflicts, binding metadata |
-| Validation | Duplicate and dangling references, constraint codes, checked input wrappers |
-| Modules and contracts | Layer direction, bounded cycle detection, port-contract compatibility |
-| Deployment | Environments, failure domains, replica coverage, separation, production coverage |
-| Security | Data classifications, clearances, trust zones, gateway approval metadata, trust downgrades |
-| Quantitative | Threshold comparisons, observed values, observed units |
-| Governance | Accepted decision records, links, waivers, lifecycle, migrations |
-| Trade studies | Forced trade-offs, conflicts, dominance, weighted intervals, variant consistency |
-| Runtime | Placement coverage, versions, digests, environment, duplicates, conflicts, provenance, freshness |
-| JSON/CLI | Unknown-key rejection, closed schemas, report envelopes, baselines, SARIF/JUnit/pretty output |
+## Use the Lean API
 
-The kernel and core gate/evidence/trade entry points have reflection or soundness theorems. Additional layers use decidable checks and tests. See [Soundness and Limits](docs/03-soundness-and-limits.md).
-
-## Lean API
+Import the root module to get the model, semantics, JSON codecs, and examples.
 
 ```lean
 import Architecture
 
 open Architecture
 
+-- Run a check on the reference model.
 #eval kernelOk Architecture.Examples.verifiedArchitecture
 #eval diagnosticIssues Architecture.Examples.verifiedArchitecture
+
+-- Run the strict policy gate.
 #eval (gateReport PolicyProfile.strict
   Architecture.Examples.Assurance.verifiedArchitecture).accepted
+
+-- Validate a trade study and inspect the report.
 #eval tradeStudyWellFormed Architecture.Examples.Assurance.variantStudy
 #eval analyzeTradeStudy Architecture.Examples.Assurance.variantStudy
 ```
 
-Entry points: `checkArchitecture`, `checkTradeStudy`, `gateReport`, `tradeStudyGateReport`, `policyViolations`, `rawPolicyViolations`, `waivedPolicyViolations`, `runtimeIssuesFor`, `runtimeReconciliationReportWith`, `parseArchitectureJsonWith`, `parsePolicyJsonWith`, `parseBaselineJsonWith`, `sha256Hex`.
+For programmatic input, parse JSON with `parseArchitectureJson`, `parseTradeStudyJson`, `parsePolicyJson`, `parseBaselineJson`, or `parseRuntimeObservationsJson`. Each has a `...With` variant that takes an `allowUnknown : Bool` flag. Encode values with `encodeArchitecture`, `encodeTradeStudy`, `encodePolicyProfile`, and the report encoders. `sha256Hex` is available for hashing canonical JSON or baseline payloads.
 
-## Modules
+The proof-carrying entry points are `checkArchitecture` and `checkTradeStudy`. They return wrappers whose validity fields record that the validation problem list is empty. Gate reports are produced by `gateReport` and `tradeStudyGateReport`. Reconciliation is handled by `runtimeIssuesFor` and `runtimeReconciliationReportWith`.
 
-```text
-Architecture/
-├── Kernel/          Syntax, Axioms, Witness, Consistency, Independence
-├── Semantics/       Evidence, Diagnostics, Tradeoffs, TradeReport, Validation,
-│                    Modules, Contracts, Deployment, Security, Quantitative,
-│                    Governance, Runtime, Weighted, Policy
-├── IO/              Json, Sha256
-└── Examples/        Valid, Issues, Tradeoffs, Validation, Assurance
-```
+## How the modules fit together
 
-## Docs
+The `Kernel` folder holds the types and the universal rules. `Syntax.lean` defines the carrier and its JSON codecs. `Axioms.lean` defines the ten `KernelAxiom` predicates, `Holds`, `WellFormed`, and the reflection lemmas. `Witness.lean` contains `baseArchitecture`, a small model used by the consistency proof. `Consistency.lean` and `Independence.lean` contain the metalogical results.
 
-1. [Kernel Axioms](docs/01-axioms.md)
-2. [Consistency and Independence](docs/02-consistency-and-independence.md)
-3. [Soundness and Limits](docs/03-soundness-and-limits.md)
-4. [Evidence and Trade-offs](docs/04-evidence-and-tradeoffs.md)
-5. [Coverage](docs/05-coverage.md)
-6. [JSON, CLI, and Policy](docs/06-json-cli-policy.md)
-7. [API Reference](docs/07-api-reference.md)
-8. [Extending the Library](docs/08-extending.md)
+The `Semantics` folder builds on that kernel. `Evidence.lean` filters assessments by source, version, and freshness, then computes scenario and goal status. `Diagnostics.lean` collects kernel violations, evidence conflicts, goal problems, and cross-owner reads. `Validation.lean` adds duplicate, dangling-reference, and constraint checks across the extra layers. `Modules`, `Contracts`, `Deployment`, `Security`, `Quantitative`, and `Governance` each own one domain. `Runtime.lean` compares observations with the model. `Weighted.lean` and `TradeReport.lean` handle design comparisons. `Policy.lean` turns the configurable checks into violations, waivers, and gate reports.
+
+The `IO` folder holds `Json.lean`, which handles strict unknown-key checks, default merging, parsers, and encoders, and `Sha256.lean`, a small pure Lean SHA-256 implementation used in report metadata. The `Examples` folder contains witnesses and `decide` tests that make the semantics concrete. You can read those tests as small worked examples of what each check accepts and rejects.
+
+## Documentation map
+
+The docs are arranged as a short introduction to the model and then a reference for using it.
+
+[Kernel Axioms](docs/01-axioms.md) describes the carrier and the ten universal rules. [Consistency and Independence](docs/02-consistency-and-independence.md) explains what is proved about the axioms and why independence is narrower than it sounds. [Soundness and Limits](docs/03-soundness-and-limits.md) lists the proved guarantees and the outer boundary of the system.
+
+[Evidence and Trade-offs](docs/04-evidence-and-tradeoffs.md) follows an assessment from its source and timestamps through goal status, diagnostics, dominance, and trade reports. [Coverage](docs/05-coverage.md) maps the model to architecture practice and shows what is intentionally left out. [JSON, CLI, and Policy](docs/06-json-cli-policy.md) covers the interchange format, commands, policies, waivers, baselines, and runtime reconciliation.
+
+[API Reference](docs/07-api-reference.md) lists the main definitions and theorems by module. [Extending the Library](docs/08-extending.md) is a guide for adding a field, a check, a policy rule, or a kernel axiom without breaking the proofs or the JSON contract.
+
+## Verification and boundaries
+
+The kernel is consistent and independent, and the executable kernel checker is reflected against `WellFormed`. Evidence filtering, diagnostics, trade-study predicates, validation entry points, and gate acceptance also have theorem support. The additional layer predicates are total Lean functions tested with `decide` examples; they do not each have a full declarative specification theorem.
+
+The checker reasons over the submitted finite model. It does not read source code, verify signatures, authenticate telemetry, or prove that the model matches a deployed system. Evidence binding fields and gateway approvals are declared metadata. Strict policy checks that the fields are present and consistent, not that a cryptographic signature is valid. The full list of boundaries is in [Soundness and Limits](docs/03-soundness-and-limits.md).

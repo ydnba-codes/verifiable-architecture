@@ -1,105 +1,96 @@
 # Soundness and Limits
 
-This page lists what the Lean development proves, what it checks executably, and what stays outside the model.
+A proof is only useful if you know what it covers. This page separates three things: statements the Lean library actually proves, checks the library computes and tests, and questions that stay outside the model.
 
-## Proved
+The short version is that the kernel, diagnostics, evidence filtering, trade predicates, validation entry points, and gate acceptance have machine-checked guarantees. The module, contract, deployment, security, quantitative, governance, weighted, and runtime layers are decidable checks with example tests, but not every one of them has a general theorem connecting the executable function to an independent specification. The evidence and runtime inputs are supplied by the caller, so the checker can validate their shape and consistency, not their truth.
 
-### Kernel reflection
+## What is proved
 
-`Holds ax A` is `checkAxiom ax A = true`. `WellFormed A` means every axiom in `kernelAxioms` holds.
+### The kernel and its checker agree
+
+The kernel is the smallest layer. It defines ten axioms over the core fields of an `Architecture`. `Holds ax A` is literally `checkAxiom ax A = true`, and `WellFormed A` means every axiom in `kernelAxioms` holds. The reflection theorem is:
 
 ```lean
 theorem kernelOk_eq_true_iff (A : Architecture) :
     kernelOk A = true ↔ WellFormed A
-theorem mem_kernelViolations {A : Architecture} {ax : KernelAxiom} :
-    ax ∈ kernelViolations A ↔ ax ∈ kernelAxioms ∧ ¬ Holds ax A
-theorem kernelViolations_eq_nil_iff (A : Architecture) :
-    kernelViolations A = [] ↔ WellFormed A
 ```
 
-`kernelViolations A` therefore has no false positives or false negatives for the ten kernel predicates. `wellFormed_holds` extracts any axiom from `WellFormed`, and `kernelViolation_reported` puts every violation in `diagnosticIssues`.
+There are companion theorems for the violation list. An axiom appears in `kernelViolations A` exactly when it is in `kernelAxioms` and fails on `A`. The list is empty exactly when `A` is well formed. Because the kernel predicates are finite Boolean functions over lists, Lean can prove those statements once and use them for every model.
 
-### Evidence and diagnostics
+### Evidence status follows the evidence rules
 
-`assessmentProvenanceValid A a` requires three things: `a.source` is declared in `A.evidenceSources`, `a.artifactVersion = A.modelVersion`, and `assessmentFresh A a` holds. Freshness requires `a.recordedAt <= A.asOf`, and when `a.expiresAt = some e`, `A.asOf <= e`.
+An assessment passes provenance when three things are true. Its source must be listed in `evidenceSources`. Its `artifactVersion` must equal the model's `modelVersion`. Its recorded time must be no later than `A.asOf`, and if it has an expiry, `A.asOf` must be no later than that expiry. The theorem `mem_invalidAssessments_iff` says an assessment is in `invalidAssessments` exactly when it is declared in `A.assessments` and fails one of those conditions.
 
-```lean
-theorem mem_invalidAssessments_iff {A : Architecture} {a : Assessment} :
-    a ∈ invalidAssessments A ↔
-      a ∈ A.assessments ∧ assessmentProvenanceValid A a = false
-```
+Scenario verdicts, conflicts, and goal statuses use only assessments that pass provenance. That filtering is part of the definitions, not a separate UI step. If a passing assessment has an undeclared source, a mismatched version, a future timestamp, or an expiry before the verification time, it does not make a goal satisfied.
 
-`scenarioAssessments` filters by scenario and valid provenance. Goal status, conflicts, and diagnostics only use that filtered list.
+The diagnostics layer has both soundness and completeness results. `diagnosticIssues_sound` says every reported `Issue` satisfies the corresponding proposition `IssueHolds A i`. The reporting lemmas show that kernel violations, evidence conflicts, and misaligned goals are reported when they hold. `archOk_eq_true_iff` states that `archOk A = true` is equivalent to `WellFormed A ∧ Aligned A`. If `diagnosticIssues A` is empty, the model is well formed and aligned. The converse also holds for those conditions.
 
-Diagnostics have soundness and completeness results:
+One detail is easy to miss. `diagnosticIssues` includes advisory `crossOwnerRead` warnings. A model can have an empty diagnostic list only if it has no such warnings, but `archOk` ignores those warnings by design. If you need cross-owner reads to block a build, enable the policy check.
 
-- `diagnosticIssues_sound`: membership implies `IssueHolds A i`.
-- `kernelViolation_reported`, `evidenceConflict_reported`, `misalignedGoal_reported`, and `mem_crossOwnerRead_iff` cover the reported issue kinds.
-- `archOk_eq_true_iff`: `archOk A = true ↔ WellFormed A ∧ Aligned A`.
-- `clean_implies_wellFormed_and_aligned` and `wellFormed_and_aligned_implies_archOk` connect empty issue lists to kernel and goal state.
+### Trade-study predicates match their meanings
 
-`diagnosticIssues A = []` also excludes advisory `crossOwnerRead` warnings. `archOk` ignores those warnings by design.
-
-### Trade studies
-
-Basic predicates reflect their declarative forms:
+The basic trade-study predicates have reflection lemmas. Achievability, compatibility, forced trade-off, infeasibility, dominance, option alignment, chosen-option alignment, and report membership each have a theorem connecting the Boolean function to a proposition. For example:
 
 ```lean
-theorem achievable_eq_true_iff (S : TradeStudy) (gid : Id) :
-    achievable S gid = true ↔ Achievable S gid
-theorem compatible_eq_true_iff (S : TradeStudy) (gid hid : Id) :
-    compatible S gid hid = true ↔ Compatible S gid hid
 theorem forcedTradeoff_eq_true_iff (S : TradeStudy) (gid hid : Id) :
     forcedTradeoff S gid hid = true ↔ ForcedTradeoff S gid hid
+
 theorem dominates_eq_true_iff (S : TradeStudy) (better worse : DesignOption) :
     dominates S better worse = true ↔ Dominates S better worse
 ```
 
-The same reflection pattern covers `infeasibleGoal`, `goalsSatisfied`, option alignment, chosen-option alignment, and report membership. Membership theorems cover `forcedTradeoffPairs`, `criticalConflictPairs`, `chosenDominatedBy`, `sacrificedGoals`, and `sacrificedByChosen`.
+Dominance only quantifies over declared goals. If an option's `satisfies` list contains a goal ID that is not in the architecture, dominance ignores it. Validation rejects unknown and duplicate goal IDs. The raw report functions still work on unvalidated input, which is why the library also provides `tradeStudyProblems` and `checkTradeStudy`.
 
-`chosenDominatedBy` does not filter by option ID. Validation rejects duplicate option IDs, and `duplicateOption_dominator_not_hidden` covers that case. Strict dominance is irreflexive.
+Duplicate option IDs get special treatment. `chosenDominatedBy` does not filter by option ID, so a duplicate option with a strictly stronger set of satisfied goals can appear as a dominator. Validation rejects duplicate options through `TradeStudyProblem.duplicateOption`, and the example theorem `duplicateOption_dominator_not_hidden` shows that raw analysis can still report the duplicate dominator.
 
-### Validation and gate entry points
+### Validation and gate acceptance
 
-| Theorem | Statement |
-|---|---|
-| `architectureValid_eq_true_iff` | `architectureValid A = true ↔ architectureValidationProblems A = []` |
-| `checkArchitecture_ok_iff` | `(∃ c, checkArchitecture A = .ok c) ↔ architectureValid A = true` |
-| `checkArchitecture_ok_sound` | `checkArchitecture A = .ok c → c.value = A ∧ architectureValidationProblems A = []` |
-| `checkedArchitecture_kernelOk` | `kernelOk c.value = true` |
-| `tradeStudyWellFormed_eq_true_iff` | `tradeStudyWellFormed S = true ↔ tradeStudyProblems S = []` |
-| `checkTradeStudy_ok_iff` | `(∃ c, checkTradeStudy S = .ok c) ↔ TradeStudyWellFormed S` |
-| `checkTradeStudy_ok_sound` | `checkTradeStudy S = .ok c → c.value = S ∧ tradeStudyProblems S = []` |
-| `gateReport_accepted_iff` | `(gateReport P A).accepted = true ↔ architectureValid A = true ∧ archOk A = true ∧ policyViolations P A = []` |
-| `tradeStudyGateReport_accepted_iff` | `(tradeStudyGateReport P S).accepted = true ↔ tradeStudyProblems S = [] ∧ tradeStudyPolicyProblems P S = []` |
+Validation collects kernel violations, duplicate references, dangling references, and local constraint failures into a list. The main theorem says `architectureValid A = true` exactly when `architectureValidationProblems A = []`. `checkArchitecture` returns either an error list or a `CheckedArchitecture` wrapper carrying a proof that the list is empty. `checkedArchitecture_kernelOk` derives kernel well-formedness from that proof.
 
-These theorems connect gate acceptance to executable problem lists. They do not give an independent declarative specification for every `ValidationProblem` or `PolicyViolation` constructor.
+The gate report combines several checks. `gateReport P A` contains the policy profile, validation status, kernel status, alignment, `archOk`, the problem lists, invalid assessments, policy violations, waived policy violations, and the final acceptance flag. `gateReport_accepted_iff` states that acceptance holds exactly when validation passes, `archOk` passes, and the unwaived policy violation list is empty. Trade studies have a parallel theorem, `tradeStudyGateReport_accepted_iff`.
 
-## Executable checks without full reflection
+Those theorems relate acceptance to executable problem lists. They do not supply an independent declarative specification for every `ValidationProblem` or `PolicyViolation` constructor. If a policy predicate itself is wrong, the gate theorem will faithfully report the wrong predicate.
 
-`Modules`, `Contracts`, `Deployment`, `Security`, `Quantitative`, `Governance`, `Weighted`, and `Runtime` provide decidable checks with `decide` examples:
+## What is executable but not fully reflected
 
-- module layer direction, bounded cycle detection
-- contract compatibility
-- replica deficits, separation violations, environment and failure-domain coverage, production failure-domain coverage
-- data-access classification, clearance, cross-zone gateways, trust downgrades
-- thresholds, missing observations, missing values, unit checks, unit mismatches
-- accepted decisions, links, waivers, lifecycle, migrations
-- weighted intervals and robust dominance
-- placement coverage, per-component versions and digests, environment mismatches, duplicate and conflicting observations, provenance, freshness
-- variant consistency and weighted options through `tradeStudyProblems`
+The additional semantic layers are total Lean functions with `decide` tests. They are useful and deterministic, but they do not all have a separate `Prop` specification and an `iff` theorem. The module layer checks layer direction and bounded dependency cycles. The contract layer compares port contract names, major versions, and minor versions. The deployment layer checks replicas over distinct failure domains, separation requirements, missing environments, missing failure domains, and production environments without a failure-domain-mapped unit.
 
-Strict policy tests cover the reference model, variants, coverage shortfalls, self-connectors, and mixed measurements.
+The security layer compares data classification ranks with component clearances, checks cross-zone connectors for approved gateways with a declared principal approver and an unexpired timestamp, and rejects connectors that lower the trust level between zones. It does not model authentication, authorization, transitive information flow, encryption, or threat actors.
 
-## Boundaries
+The quantitative layer checks integer thresholds against recorded observed values. It reports missing observations, missing measured values, missing units, unit mismatches, and threshold violations. There are no distributions, confidence intervals, or unit conversions.
 
-- **Evidence:** the library checks source declaration, version, freshness, expiry fields, and binding fields. Strict policy requires `expiresAt`, `artifactDigest`, `commit`, and `issuer`. It does not verify signatures, hash artifact bytes, contact an attestation service, or prove the measurement is true.
-- **Runtime observations:** observations are caller input. `runtimeIssuesFor` checks declared placements, per-component `ComponentArtifact` versions and digests, environment labels, duplicate or conflicting pairs, source presence, timestamps, and staleness. It does not authenticate telemetry.
-- **Model extraction:** there is no source, import-graph, IaC, OpenAPI, C4, or Backstage extractor. The model need not match a deployed system.
-- **Module cycles:** `hasDependencyCycleFrom` expands from one-step successors for at most `A.modules.length + 1` steps. It only checks declared modules and dependencies.
-- **Layer semantics:** port contracts compare name, major, and minor. Deployment checks labels, replicas, separation, and production failure domains; it is not an availability or topology model. Security checks classification ranks, zones, gateway metadata, and trust downgrades. It does not model authentication, authorization, transitive data flow, or threats. Thresholds compare integer values and units. There are no distributions or probability models. Weighted utility uses integer intervals with missing values as zero.
-- **JSON and CLI:** unknown keys are rejected before default merging. Schemas are closed and validated by `scripts/check_schemas.py`. Reports include SHA-256 digests of input, model, and policy. There is no general JSON parser or round-trip theorem in Lean.
-- **Policy, waivers, baselines:** `policyViolations` filters `rawPolicyViolations` through unexpired waivers matching rule and subject. Suppressed findings appear in `waivedPolicyViolations`. Baselines store SHA-256 fingerprints of validation, policy, and goal findings; kernel violations remain blocking. Baseline behavior is implemented in the CLI and tested there, not as a kernel rule.
-- **Strict fields:** evidence binding fields, approver IDs, and signatures are declared metadata. The CLI does not verify cryptographic signatures or artifact contents.
-- **Non-vacuity:** `Aligned A` is vacuously true when `A.goals` is empty. Kernel `substantive` rejects empty descriptions, validation includes kernel violations, and gate acceptance requires validation, `archOk`, and policy.
-- **Deductive completeness:** the library decides a finite fragment over submitted structures and evidence. It does not prove arbitrary architecture properties, program behavior, or claims outside the declared goals and fields.
+The governance layer checks accepted decision records, decision links, expired waivers, retired components still in use, deprecated components without replacements, and incomplete migrations. The weighted layer sums integer lower and upper utilities over declared goals and computes robust dominance. The runtime layer checks placement coverage, per-component versions and digests, environment labels, duplicate and conflicting observations, source presence, timestamps, future observations, and staleness.
+
+The example modules contain concrete `decide` tests for these checks. The CLI contract script `scripts/check_schemas.py` runs additional acceptance, rejection, waiver, baseline, freshness, and reconciliation cases against the compiled binary.
+
+## Where the model stops
+
+### Evidence is declared metadata
+
+Strict policy requires `expiresAt`, `artifactDigest`, `commit`, and `issuer` on assessments. The optional `signature` field is also part of the JSON shape. The checker validates that those fields are present and that the timestamps line up with the trusted `--as-of` value. It does not verify a cryptographic signature, download an artifact, compute its digest, or prove that the assessment is true. Treat the binding fields as declarations from your CI or review process. If you need cryptographic assurance, add an external attestation verifier.
+
+The CLI overrides `A.asOf` with the value from `--as-of`. That prevents a submitted JSON file from extending its own evidence lifetime. Direct Lean callers control `A.asOf` themselves, so the trusted-time guarantee belongs to the CLI boundary, not to the pure `gateReport` function.
+
+### Runtime observations are caller input
+
+`RuntimeObservation` values come from a file supplied to the CLI. The checker compares them with declared placements, expected component artifacts, and environment labels. It checks that the observation has a source and collection time and that the age is within `--max-observation-age`. It cannot prove that the collector ran, that the file was not edited, or that the observation reflects the running system.
+
+### There is no source extraction
+
+The library does not parse source code, import graphs, Terraform, Kubernetes manifests, OpenAPI documents, C4 models, or service catalogs. You or your agent build the JSON model from evidence in the repository. The checker then reasons over that model. A finished model can be internally consistent and still be wrong about the real system if an important component or dependency was omitted. Reports describe the submitted model, not the deployed system.
+
+### Some checks are intentionally bounded
+
+The module cycle check starts from a module's one-step successors and expands for at most `A.modules.length + 1` steps. It searches cycles in the declared dependency graph and ignores external libraries. Port contracts compare only name, major, and minor. Deployment checks labels, replica counts, and failure domains, not network topology or regional availability. Security checks declared classifications and zones, not runtime permissions. Weighted analysis uses `Nat` intervals and treats missing scores or weights as zero.
+
+### JSON and policy boundaries
+
+The JSON parser rejects unknown keys at every object level before default merging. The schemas are closed, and the independent script validates examples, reports, errors, baselines, and policy files. The Lean development still does not contain a general JSON parser proof or a round-trip theorem. Parsing, defaulting, and CLI behavior are covered by tests instead.
+
+Waivers suppress matching policy violations when they are unexpired, the optional rule matches, and the subject matches. Suppressed findings appear in `waivedPolicyViolations`. Baselines store SHA-256 fingerprints of validation, policy, and goal findings, and the CLI accepts only recorded fingerprints. Kernel violations cannot be baselined. Baseline behavior lives in the CLI and is tested there; it is not a new kernel rule.
+
+### Non-vacuity and completeness
+
+`Aligned A` is vacuously true when a model has no goals. The `substantive` kernel axiom rejects empty descriptions, and validation includes kernel violations, so a gate run cannot accept an empty model by accident.
+
+The library decides a finite fragment over the model and evidence you submit. It does not prove arbitrary properties of programs or architectures, and it does not claim deductive completeness. If a property is not represented in the carrier or the policy, the checker has nothing to say about it. [Coverage](05-coverage.md) describes which areas are represented and which are left out.

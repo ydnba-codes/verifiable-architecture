@@ -1,128 +1,97 @@
 # Extending the Library
 
-An addition is complete when its model fields, checks or proofs, JSON surface, fixtures, and docs are updated together.
+The model is meant to grow. A team may need a new entity, a new policy rule, a new check over existing data, or, rarely, a new kernel axiom. This guide walks through those changes and explains which parts of the repository need to move together.
 
-## Choose the layer
+The short rule is that a feature is not finished when the Lean function compiles. It is finished when the model, the check or proof, the JSON boundary, the schemas, the fixtures, and the docs agree with each other.
 
-| Change | Location |
-|---|---|
-| Universal structural rule | `Architecture/Kernel/Axioms.lean`, plus consistency and independence proofs |
-| New entity, relation, or metadata | `Architecture/Kernel/Syntax.lean` with a default |
-| Finite check or analysis | `Architecture/Semantics/` |
-| Opt-in requirement or threshold | `Architecture/Semantics/Policy.lean` |
-| JSON or CLI behavior | `Architecture/IO/Json.lean`, `CheckMain.lean`, `schema/`, `examples/` |
+## Choose where the change belongs
 
-Prefer validation, analysis, or policy before adding a kernel axiom. A kernel axiom needs new witnesses and proofs.
+Start by asking what kind of rule you are adding. If the rule must hold for every architecture that the kernel accepts, it belongs in `Architecture/Kernel/Axioms.lean` as a new `KernelAxiom` constructor. Kernel changes are expensive because they require new consistency and independence proofs, so most ideas should not go there.
 
-## Invariants to preserve
+If the rule is about a new kind of entity or metadata, add a type and a defaulted field in `Architecture/Kernel/Syntax.lean`. Validation can check references and duplicates. A domain module can compute something from the field. Policy can decide whether the rule is optional.
 
-Run `python3 scripts/check_extension.py .` from `architecture-lean/`. It checks:
+If the rule is a finite check over existing data, put it in the module under `Architecture/Semantics/` that owns that domain. Prove a declarative proposition and an `iff` theorem when the check is simple enough. Otherwise, write a total function and add concrete accept and reject examples in the examples or beside the module.
 
-1. No Lean `axiom`, `sorry`, `sorryAx`, `admit`, `native_decide`, or `ofReduceBool` in the library.
-2. Every `Architecture` field has a default.
-3. `KernelAxiom`, `kernelAxioms`, `checkAxiom`, and `KernelAxiom.label` agree.
-4. Consistency and independence theorems exist, including one `independent_<axiom>` per axiom.
-5. Every module under `Architecture/` is imported from `Architecture.lean`.
-6. Top-level schema properties match `Architecture` and `TradeStudy` fields and required keys match fields without defaults.
-7. Every `examples/*.json` fixture is referenced by the verification scripts.
-8. `scripts/AxiomAudit.lean` names the core consistency and independence theorems.
+If the rule is an opt-in requirement, it belongs in `Policy.lean`. Add a field to `PolicyProfile` with a default, add a `PolicyViolation` constructor, and decide whether `PolicyProfile.strict` should enable it. A policy rule should be data and a finite check, not a new axiom.
 
-`scripts/verify.sh` then runs the forbidden-shortcut check, extension check, doc links, build, `sorry`-warning gate, axiom audit, demo, `scripts/check_schemas.py`, and CLI smoke tests.
+If the change affects JSON or the command line, update `Architecture/IO/Json.lean`, `CheckMain.lean`, and the schemas. JSON changes are user-facing API changes even when the Lean type still compiles.
 
-## Add model fields
+## What the extension checker expects
 
-1. Add the type in `Architecture/Kernel/Syntax.lean` with `deriving DecidableEq, Repr, Inhabited, ToJson, FromJson`.
-2. Append the field to `Architecture` with a default. Do not add a required top-level field; existing witnesses must remain valid.
-3. Add reference checks to `architectureValidationProblems` in `Validation.lean`: duplicates, dangling references, and local constraints.
-4. Add domain checks in the owning module. Add a `PolicyProfile` flag in `Policy.lean` if the rule is optional, and add a `PolicyViolation` constructor and waiver rule/subjects.
-5. Update `Architecture/IO/Json.lean`:
-   - add object shapes to the strict key validators;
-   - add a template to `normalizeArchitectureFields` or the parser if the field is optional;
-   - update the relevant default merging.
-6. Update closed schemas under `schema/`, including report schemas when report fields change. Add properties for new object types and update `schema/README.md`.
-7. Add a fixture under `examples/` and exercise it in `scripts/check_schemas.py` or `scripts/verify.sh`.
-8. Add `decide` tests for accept and reject cases.
-9. Update `docs/03-soundness-and-limits.md`, `docs/04-evidence-and-tradeoffs.md`, `docs/06-json-cli-policy.md`, and `docs/07-api-reference.md` where behavior or symbols change.
+Run `python3 scripts/check_extension.py .` from `architecture-lean/` after a change. It checks the invariants that are easy to break: no forbidden proof shortcuts such as `sorry` or `native_decide`; every `Architecture` field has a default; the `KernelAxiom` constructors, `kernelAxioms` list, `checkAxiom` cases, and `KernelAxiom.label` cases agree; consistency and independence theorems exist; every module under `Architecture/` is imported from `Architecture.lean`; top-level schema properties match the structure fields; and every fixture is referenced by the verification scripts.
 
-## Add a check or analysis
+The full `./scripts/verify.sh` adds the doc link check, build, sorry-warning gate, axiom audit, demo, the independent schema and CLI checks in `scripts/check_schemas.py`, and a few smoke tests.
+
+## Adding a field to the model
+
+Suppose you want to add a list of budgets, one per scenario. Add a `Budget` structure in `Syntax.lean` with the fields you need and derive `DecidableEq`, `Repr`, `Inhabited`, `ToJson`, and `FromJson`. Then append `budgets : List Budget := []` to `Architecture`. The default matters. Existing witnesses and example records must remain valid `Architecture` values without edits.
+
+Next, decide what validation means for a budget. If each budget names a scenario, add a dangling-reference check in `architectureValidationProblems`. If duplicate budgets are nonsense, add a duplicate check. If there is a local constraint, such as `maxMs > 0`, add an `invalidConstraint` problem.
+
+Then add the domain behavior in a semantics module. A simple budget check might compare an observed measurement from `Assessment.observed` with `Budget.maxMs`. The function should be total and decidable. If you can state the check as a `Prop`, write that proposition and an `iff` theorem. If the check is more involved, add positive and negative `decide` examples first.
+
+Now update the JSON boundary. `Architecture/IO/Json.lean` has strict key validators for architectures, trade studies, policies, baselines, and observations. Add `"budgets"` to the architecture field validator with an array-of-objects check for `Budget`. If `Budget` has optional fields, add a template to `normalizeArchitectureFields` so omitted optional values are filled before decoding.
+
+Update the closed schema in `schema/architecture.schema.json`. Add the top-level property for `budgets`, define the item shape with `additionalProperties: false`, and add any required fields. If the field is optional at the top level, include a default or leave it out of `required`. Update `schema/README.md` if the shape introduces a new optional-field rule.
+
+Add a fixture under `examples/` that exercises the field, and add assertions to `scripts/check_schemas.py` or `scripts/verify.sh`. If the change affects CLI reports, update the report schema and the CLI envelope code in `CheckMain.lean`.
+
+Finally, update the docs. Add the field and its behavior to this guide if it changes the extension workflow. Update [JSON, CLI, and Policy](06-json-cli-policy.md) and [API Reference](07-api-reference.md) for new symbols. Update [Soundness and Limits](03-soundness-and-limits.md) if the new check is tested but not reflected.
+
+## Adding a check or analysis
+
+A check starts with a clear yes-or-no question. Write the executable function first. Make it total. List recursion and structural recursion are easy to reason about; `partial` functions are not allowed in proofs.
+
+If you can write the intended meaning as a proposition, do that next. For example:
 
 ```lean
-def fooOk (A : Architecture) : Bool := ...
-
-def FooOk (A : Architecture) : Prop := ...
-
-theorem fooOk_eq_true_iff (A : Architecture) :
-    fooOk A = true ↔ FooOk A := by
-  ...
-
-theorem foo_accepts_example : fooOk exampleOk = true := by decide
-theorem foo_rejects_example : fooOk exampleBad = false := by decide
-```
-
-Requirements:
-
-- Use a total, structurally recursive or list-based function. Do not use `partial` in proofs.
-- Prove `Bool = true ↔ Prop` when practical. Otherwise prove soundness or completeness for the intended direction and state the gap.
-- Add both accept and reject tests.
-- Wire the result into `Issue`, validation, policy, or `TradeReport` when it has a consumer. Otherwise keep it in its module.
-- Do not call a check verified unless the theorem and assumptions are stated.
-
-To make a result a policy violation:
-
-1. Add a `PolicyViolation` constructor, rule string, and subject list in `Policy.lean`.
-2. Add a `PolicyProfile` flag with default `false` and include it in `rawPolicyViolations` when enabled.
-3. Decide whether `PolicyProfile.strict` enables it and whether missing metadata needs a `coverageCheck`.
-4. Test reject, disabled, and accepted cases, including waiver matching.
-
-## Add a kernel axiom
-
-1. Add a constructor to `KernelAxiom`, a decidable predicate, an entry in `kernelAxioms`, a `checkAxiom` case, and a non-empty label.
-2. Update `baseArchitecture` or provide another model satisfying `WellFormed`; keep `kernel_consistent` and `kernel_consistent_no_violations`.
-3. Add an independence witness for the new axiom and update `kernel_independent`, `removing_any_axiom_enlarges_models`, and all existing independence witnesses if needed.
-4. Update `scripts/AxiomAudit.lean`.
-5. Update `docs/01-axioms.md`, `docs/02-consistency-and-independence.md`, and `docs/07-api-reference.md`.
-6. Run `python3 scripts/check_extension.py .`, `python3 scripts/check_schemas.py`, and `./scripts/verify.sh`.
-
-If the rule is domain policy rather than a universal contract, add validation or policy instead. Independence is relative to the current axiom set; adding a constructor changes that set.
-
-## Worked module skeleton
-
-```lean
-import Std
-import Lean.Data.Json
-import Architecture.Kernel.Syntax
-
-namespace Architecture
-
-open Lean
-
-structure Budget where
-  scenario : Id
-  maxMs : Nat
-  deriving DecidableEq, Repr, Inhabited, ToJson, FromJson
-
-def budgetMet (b : Budget) (observedMs : Nat) : Bool :=
+def budgetOk (b : Budget) (observedMs : Nat) : Bool :=
   observedMs <= b.maxMs
 
-def BudgetMet (b : Budget) (observedMs : Nat) : Prop :=
+def BudgetOk (b : Budget) (observedMs : Nat) : Prop :=
   observedMs ≤ b.maxMs
 
-theorem budgetMet_eq_true_iff (b : Budget) (observedMs : Nat) :
-    budgetMet b observedMs = true ↔ BudgetMet b observedMs := by
-  simp [budgetMet, BudgetMet]
-
-end Architecture
+theorem budgetOk_eq_true_iff (b : Budget) (observedMs : Nat) :
+    budgetOk b observedMs = true ↔ BudgetOk b observedMs := by
+  simp [budgetOk, BudgetOk]
 ```
 
-For a JSON-visible field: add `budgets : List Budget := []` to `Architecture`, validate scenario references, add an optional `requireBudgets` policy flag if needed, add the strict validator entry and schema property, add a fixture and schema assertion, and add accept/reject tests.
+Then write examples that pass and examples that fail. A check with only a happy-path example is not tested. Decide where the result belongs. A structural failure usually becomes a `ValidationProblem`. An observation about a goal or evidence usually becomes an `Issue`. A configurable rule becomes a `PolicyViolation`. A trade-study fact goes into `TradeReport` when it has a clear consumer.
+
+Do not call a check verified unless you can point to its theorem and assumptions. If the check is only covered by examples, say that in the docs and in the commit message.
+
+## Adding a policy rule
+
+Policy rules are the easiest part of the model to extend. Add a boolean field to `PolicyProfile` with a default of `false`, unless the rule belongs in an existing preset. Add a constructor to `PolicyViolation`, a rule string in `policyViolationRule`, and the subjects it attaches to in `policyViolationSubjects`. Those strings and subjects are what waivers match against.
+
+Wire the check into `rawPolicyViolations` behind the new flag. If the rule applies only when some metadata exists, keep the existing conditional pattern. If the rule needs coverage metadata, add a `coverageCheck` so the report can say that metadata is missing rather than silently passing.
+
+Decide whether `PolicyProfile.standard` or `PolicyProfile.strict` should enable the rule. Update the `strict` preset tests in `Architecture/Examples/Assurance.lean` or add new ones. Add a CLI test in `scripts/check_schemas.py` if the behavior is visible from JSON. If the rule should be waivable, check that `waiverApplies` can match it and add a test where a waiver suppresses the finding and another where an expired or mismatched waiver does not.
+
+## Adding a kernel axiom
+
+A kernel axiom changes the universal contract. Every existing architecture now has to satisfy the new rule. The work is larger than it looks because every old witness in the independence proof must still satisfy all the other axioms.
+
+Add a constructor to `KernelAxiom`, a predicate function, a case in `checkAxiom`, an entry in `kernelAxioms`, and a label in `KernelAxiom.label`. Make sure `Holds` still reduces to `checkAxiom`. Update `baseArchitecture` or provide a new witness so that `baseArchitecture_wellFormed` and `kernel_consistent` still hold.
+
+Then build an independence witness. It should satisfy every axiom except the new one. Often you can start from `baseArchitecture` and break just the new rule. Add `independent_<name>` and update the case split in `kernel_independent`. Check every existing independence witness too; adding an axiom can make an old witness fail the new rule, which breaks its theorem.
+
+Update `scripts/AxiomAudit.lean` with the new theorem. Update [Kernel Axioms](01-axioms.md), [Consistency and Independence](02-consistency-and-independence.md), and [API Reference](07-api-reference.md). Run `python3 scripts/check_extension.py .` and `./scripts/verify.sh`.
+
+If the rule feels like a team preference, such as requiring decision records or forbidding self-connectors, it probably belongs in policy instead. Kernel axioms are for the structural contract that every architecture must satisfy.
+
+## A worked example: checking budgets
+
+A small worked example helps show how the layers line up. Suppose the model already has `ScenarioThreshold`, which compares an integer target to a measured value. A new `Budget` could reuse the same pattern: a scenario, a maximum value, and a unit.
+
+In `Syntax.lean`, define `Budget` with `scenario : Id`, `maxMs : Nat`, and `unit : Id`. Add `budgets : List Budget := []` to `Architecture`. In `Validation.lean`, add a dangling-reference check for each budget's scenario and a duplicate check if you want one budget per scenario. In `Quantitative.lean`, write a function that checks provenance-valid passing assessments for that scenario and compares `observed` against `maxMs`, reporting missing values, missing units, unit mismatches, and budget violations. State the intended property and prove an `iff` theorem if the function is simple enough; otherwise add `decide` tests.
+
+In `Json.lean`, add `"budgets"` to the strict architecture field validator and any optional-field template. In `architecture.schema.json`, add the property and a closed item schema. If the budget list is optional, it defaults to empty. Add an example to the fixtures and test both an accepted and a rejected case in `scripts/check_schemas.py`. Update the docs and run the full verification suite.
+
+That workflow is the general pattern. The names change, but the order stays the same: carrier, validation, semantics, JSON, schema, tests, docs.
 
 ## Definition of done
 
-- [ ] New `Architecture` fields have defaults; existing witnesses typecheck.
-- [ ] Kernel changes include consistency, independence, audit, and docs.
-- [ ] New checks are decidable, tested with accept and reject cases, and have a reflection theorem or a stated gap.
-- [ ] New policy checks have a flag, `PolicyViolation`, waiver rule/subjects, preset decision, and tests.
-- [ ] JSON changes update strict validators, default templates, schemas, report schemas if needed, fixtures, `check_schemas.py`, and docs.
-- [ ] Every new module is imported from `Architecture.lean`.
-- [ ] `python3 scripts/check_extension.py .`, `python3 scripts/check_schemas.py`, and `./scripts/verify.sh` pass.
-- [ ] Docs state what is checked and what remains outside the guarantee.
+Before you open a pull request, check that new `Architecture` fields have defaults and that existing witnesses still typecheck. If you changed the kernel, make sure the consistency proof, independence witnesses, evaluation axioms, and docs are updated together. If you added a check, make sure it is total, tested with both outcomes, and documented as proved or only tested. If you added a policy rule, make sure it has a flag, a violation constructor, a rule string, subjects for waivers, a preset decision, and tests. If you changed JSON or CLI behavior, make sure the strict validators, default templates, schemas, fixtures, schema tests, and docs all match.
+
+Run `python3 scripts/check_extension.py .`, `python3 scripts/check_schemas.py`, and `./scripts/verify.sh`. When those pass and the docs describe both the new behavior and its boundary, the change is ready for review.

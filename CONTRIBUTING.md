@@ -1,5 +1,11 @@
 # Contributing
 
+Thanks for helping improve Verifiable Architecture. The project has a Lean library, a CLI, JSON schemas, a GitHub Action, and documentation. Changes usually touch more than one of those pieces, so the verification script is the quickest way to see whether everything still fits together.
+
+## Getting set up
+
+You need Bash, Python 3.10 or newer, and Lean through elan. The toolchain is pinned in `architecture-lean/lean-toolchain`.
+
 ```bash
 export PATH="$HOME/.elan/bin:$PATH"
 cd architecture-lean
@@ -7,19 +13,20 @@ lake build architecture-check
 ./scripts/verify.sh
 ```
 
-The full verification suite needs Bash and Python 3.10 or newer. The release binary does not.
+The released binary does not need Lean or Python. Those tools are only for development.
 
-## Rules
+## How changes are reviewed
 
-- Sign off every commit with `git commit -s`. CI checks the `Signed-off-by:` line on pull requests.
-- Do not add Lean `axiom`, `sorry`, `admit`, or `native_decide`.
-- Kernel changes must update consistency and independence witnesses and `scripts/AxiomAudit.lean`.
-- Structural validation goes in `Architecture/Semantics/Validation.lean`. Domain rules go in their module and policy wiring goes in `Policy.lean`.
-- Add `decide` tests for concrete behavior. Add a reflection or soundness theorem when claiming one.
-- JSON changes must update strict validators, default templates, schemas, fixtures, `scripts/check_schemas.py`, and docs.
-- CLI changes must update `usage`, `commandHelp`, tests, and docs.
-- Run `python3 scripts/check_schemas.py` and `./scripts/verify.sh` before opening a PR.
+Keep kernel changes small and explicit. If you add or change a kernel axiom, update its consistency witness, its independence witness, the independence theorem, `scripts/AxiomAudit.lean`, and the two kernel docs. If you add a validation rule, put it in `Architecture/Semantics/Validation.lean`. If you add a domain rule, put it in the module that owns that domain. If the rule is optional, wire it through `Policy.lean`.
 
-## Pull requests
+Add concrete `decide` tests for anything you change. If you claim a general theorem, state the proposition and prove the `iff` or the soundness result. If a check is only tested with examples, say that in the docs.
 
-Describe what changed, how it was tested, and any effect on the JSON, CLI, or proof claims. Security reports go through [SECURITY.md](SECURITY.md), not public PRs.
+JSON is a public interface. When a field or report changes, update the strict key validators and default templates in `Architecture/IO/Json.lean`, the closed schemas under `schema/`, the fixtures under `examples/`, and the assertions in `scripts/check_schemas.py`. When a CLI command or flag changes, update `CheckMain.lean`, the usage text, the tests, and the docs.
+
+Before opening a pull request, run `python3 scripts/check_schemas.py` and `./scripts/verify.sh`. Describe what changed, what you tested, and whether it affects the JSON shape, CLI behavior, or proof claims.
+
+## Sign-off and security
+
+Every commit needs a DCO sign-off. Use `git commit -s` so the commit message includes a `Signed-off-by:` line. Pull request CI checks this.
+
+If you find a security problem, do not open a public issue. Follow [SECURITY.md](SECURITY.md) and report it privately through GitHub.
