@@ -112,3 +112,35 @@ theorem beq_eq_true_iff_eq {α : Type} [BEq α] [LawfulBEq α] {a b : α} :
     (a == b) = true ↔ a = b := beq_iff_eq
 
 end Architecture
+
+namespace ListSpec
+
+theorem nodup_eraseDups_aux {α : Type} [BEq α] [LawfulBEq α] :
+    ∀ (n : Nat) (l : List α), l.length = n → l.eraseDups.Nodup := by
+  intro n
+  refine Nat.strongRecOn n (fun n ih l hl => ?_)
+  match l with
+  | [] => simp
+  | a :: t =>
+    rw [List.eraseDups_cons]
+    rw [List.nodup_cons]
+    constructor
+    · intro hmem
+      rw [List.mem_eraseDups, List.mem_filter] at hmem
+      have hb := hmem.2
+      simp at hb
+    · apply ih (List.filter (fun b => !b == a) t).length
+      · have hle := List.length_filter_le (fun b => !b == a) t
+        simp only [List.length_cons] at hl
+        omega
+      · rfl
+
+theorem nodup_eraseDups {α : Type} [BEq α] [LawfulBEq α] (l : List α) :
+    l.eraseDups.Nodup := nodup_eraseDups_aux l.length l rfl
+
+theorem nodup_length_eq_of_mem_iff {α : Type} {l₁ l₂ : List α}
+    (h₁ : l₁.Nodup) (h₂ : l₂.Nodup)
+    (hmem : ∀ a, a ∈ l₁ ↔ a ∈ l₂) : l₁.length = l₂.length := by
+  exact List.Perm.length_eq ((List.perm_ext_iff_of_nodup h₁ h₂).2 hmem)
+
+end ListSpec

@@ -60,3 +60,4 @@ open Architecture
 #print axioms Architecture.governancePolicyOk_eq_true_iff
 #print axioms Architecture.contractsOk_eq_true_iff
 #print axioms Architecture.QuantitativeProof.quantitativeOk_eq_true_iff
+#print axioms Architecture.deploymentPolicyOk_eq_true_iff

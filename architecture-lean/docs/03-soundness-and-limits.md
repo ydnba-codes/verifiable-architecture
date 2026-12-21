@@ -2,7 +2,7 @@
 
 A proof is only useful if you know what it covers. This page separates three things: statements the Lean library actually proves, checks the library computes and tests, and questions that stay outside the model.
 
-The short version is that the kernel, diagnostics, evidence filtering, trade predicates, validation entry points, and gate acceptance have machine-checked guarantees. Independent specification modules now also cover evidence provenance, contracts, quantitative checks, and governance, each with reflection theorems connecting the executable function to a declarative predicate. Modules, deployment, security, weighted analysis, runtime reconciliation, and the validation/policy finding lists still need their own independent specification theorems beyond their tests. The evidence and runtime inputs are supplied by the caller, so the checker can validate their shape and consistency, not their truth.
+The short version is that the kernel, diagnostics, evidence filtering, trade predicates, validation entry points, and gate acceptance have machine-checked guarantees. Independent specification modules now also cover evidence provenance, contracts, quantitative checks, governance, and deployment, each with reflection theorems connecting the executable function to a declarative predicate. Modules, security, weighted analysis, runtime reconciliation, and the validation/policy finding lists still need their own independent specification theorems beyond their tests. The evidence and runtime inputs are supplied by the caller, so the checker can validate their shape and consistency, not their truth.
 
 ## What is proved
 
@@ -57,7 +57,9 @@ An independent specification states a rule directly over the model without calli
 
 Evidence provenance is specified by `AssessmentProvenanceSpec`: the source is declared, the artifact version matches, the recorded time is not in the future, and any expiry is not before `asOf`. `assessmentProvenanceValid_eq_true_iff` connects it to the executable check. Contracts are specified by `ContractCompatibleSpec` and `ContractsOkSpec`; `contractsOk_eq_true_iff` proves the policy check matches. Quantitative checks use `ThresholdIssueForSpec`, `ThresholdIssueSpec`, and `QuantitativeOkSpec`; membership and `quantitativeOk_eq_true_iff` prove the threshold checker matches. Governance uses one predicate per finding, membership lemmas for each list function, and `governancePolicyOk_eq_true_iff`.
 
-The remaining semantic layers are total Lean functions with `decide` tests but not yet independent reflection theorems. The module layer checks layer direction and bounded dependency cycles. The deployment layer checks replicas over distinct failure domains, separation requirements, missing environments, missing failure domains, and production environments without a failure-domain-mapped unit.
+Deployment now uses `EnvironmentOfUnitSpec`, `FailureDomainOfUnitSpec`, `DomainOfComponentSpec`, `DistinctDomainsCount`, `ReplicaDeficitSpec`, `SeparationViolatedSpec`, `UnitMissingEnvironmentSpec`, `UnitMissingFailureDomainSpec`, `ProductionEnvironmentIssueSpec`, and `DeploymentPolicyOkSpec`. The membership lemmas and `deploymentPolicyOk_eq_true_iff` prove the deployment checker matches those definitions.
+
+The remaining semantic layers are total Lean functions with `decide` tests but not yet independent reflection theorems. The module layer checks layer direction and bounded dependency cycles.
 
 The security layer compares data classification ranks with component clearances, checks cross-zone connectors for approved gateways with a declared principal approver and an unexpired timestamp, and rejects connectors that lower the trust level between zones. It does not model authentication, authorization, transitive information flow, encryption, or threat actors.
 
