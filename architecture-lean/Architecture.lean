@@ -22,6 +22,7 @@ import Architecture.Specs.Governance
 import Architecture.Specs.Contracts
 import Architecture.Specs.Quantitative
 import Architecture.Specs.Deployment
+import Architecture.Specs.Security
 import Architecture.IO.Json
 import Architecture.IO.Sha256
 import Architecture.Examples.Valid

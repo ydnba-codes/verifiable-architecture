@@ -61,3 +61,6 @@ open Architecture
 #print axioms Architecture.contractsOk_eq_true_iff
 #print axioms Architecture.QuantitativeProof.quantitativeOk_eq_true_iff
 #print axioms Architecture.deploymentPolicyOk_eq_true_iff
+#print axioms Architecture.SecurityProof.mem_dataAccessViolations_iff
+#print axioms Architecture.SecurityProof.mem_unauthorizedCrossZoneConnectors_iff
+#print axioms Architecture.SecurityProof.securityPolicyOk_eq_true_iff

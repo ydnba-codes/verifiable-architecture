@@ -2,7 +2,7 @@
 
 A proof is only useful if you know what it covers. This page separates three things: statements the Lean library actually proves, checks the library computes and tests, and questions that stay outside the model.
 
-The short version is that the kernel, diagnostics, evidence filtering, trade predicates, validation entry points, and gate acceptance have machine-checked guarantees. Independent specification modules now also cover evidence provenance, contracts, quantitative checks, governance, and deployment, each with reflection theorems connecting the executable function to a declarative predicate. Modules, security, weighted analysis, runtime reconciliation, and the validation/policy finding lists still need their own independent specification theorems beyond their tests. The evidence and runtime inputs are supplied by the caller, so the checker can validate their shape and consistency, not their truth.
+The short version is that the kernel, diagnostics, evidence filtering, trade predicates, validation entry points, and gate acceptance have machine-checked guarantees. Independent specification modules now also cover evidence provenance, contracts, quantitative checks, governance, deployment, and security, each with reflection theorems connecting the executable function to a declarative predicate. Modules, weighted analysis, runtime reconciliation, and the validation/policy finding lists still need their own independent specification theorems beyond their tests. The evidence and runtime inputs are supplied by the caller, so the checker can validate their shape and consistency, not their truth.
 
 ## What is proved
 
@@ -61,7 +61,7 @@ Deployment now uses `EnvironmentOfUnitSpec`, `FailureDomainOfUnitSpec`, `DomainO
 
 The remaining semantic layers are total Lean functions with `decide` tests but not yet independent reflection theorems. The module layer checks layer direction and bounded dependency cycles.
 
-The security layer compares data classification ranks with component clearances, checks cross-zone connectors for approved gateways with a declared principal approver and an unexpired timestamp, and rejects connectors that lower the trust level between zones. It does not model authentication, authorization, transitive information flow, encryption, or threat actors.
+Security now uses independent predicates for clearances, store classifications, component zones, port owners, trust levels, data-access findings, cross-zone connectors, gateway approvals, trust downgrades, unauthorized connectors, and `SecurityPolicyOkSpec`. The membership lemmas and `securityPolicyOk_eq_true_iff` prove the executable security checks match those definitions. The security layer still does not model authentication, authorization, transitive information flow, encryption, or threat actors.
 
 The weighted layer sums integer lower and upper utilities over declared goals and computes robust dominance. The runtime layer checks placement coverage, per-component versions and digests, environment labels, duplicate and conflicting observations, source presence, timestamps, future observations, and staleness.
 
