@@ -187,6 +187,6 @@ jobs:
             gh release create "$TAG" release-dist/* \
               --repo "${{ github.repository }}" \
               --title "Verifiable Architecture $TAG" \
-              --notes-file CHANGELOG.md \
+              --generate-notes \
               --verify-tag
           fi

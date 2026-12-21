@@ -1,15 +1,15 @@
 ---
 name: verifiable-architecture
-description: Formalize a software architecture into the Verifiable Architecture model, validate it with strict JSON and trusted time, analyze evidence and trade-offs, apply policy gates or custom policies, reconcile runtime observations, and report verified versus unverified claims honestly. Use when asked to model or verify an architecture, audit architecture evidence, check deployment/security/governance rules, compare design options, reconcile runtime drift, or extend the Lean 4 library.
+description: Model, validate, gate, and reconcile a software architecture with the Verifiable Architecture Lean checker. Use for architecture JSON, evidence/waiver/policy checks, trade studies, runtime reconciliation, or library changes.
 ---
 
-# Verifiable Architecture Skill
+# Verifiable Architecture
 
-Use this workflow to turn a software architecture into a finite, checkable model and run the Lean-verified checker. Treat the model and evidence as declared inputs, not proof of the running system.
+Turn the system's architecture into JSON, check it with `architecture-check`, and report what the model and evidence actually establish.
 
-## 1. Get the checker
+## Checker
 
-Prefer a released standalone binary (no Lean required):
+Use a release binary if available:
 
 ```bash
 curl -fsSL https://github.com/ydnba-codes/verifiable-architecture/releases/download/v1.0.0/architecture-check-linux-x86_64 \
@@ -18,145 +18,127 @@ chmod +x architecture-check
 ./architecture-check --version
 ```
 
-For Lean development inside the repository: `export PATH="$HOME/.elan/bin:$PATH"`, `cd architecture-lean`, `lake build architecture-check`, `./scripts/verify.sh`.
+Inside this repository, build with `cd architecture-lean && export PATH="$HOME/.elan/bin:$PATH" && lake build architecture-check`.
 
-## 2. Inventory the real system from evidence
+## Model
 
-Read the repository, manifests, IaC, API specs, tests, dashboards, ADRs, service catalogs, and deployment config. Record facts; do not invent owners, evidence, or assessments. State assumptions and unverified items explicitly.
+Collect facts from the repository, manifests, IaC, API specs, tests, dashboards, ADRs, and deployment config. Do not invent owners, evidence, or verdicts. Record unknowns as unknowns.
 
-The model can represent components, owners, ports/connectors, stores/reads/writes, deployment units/placements, component artifacts, goals/scenarios/fitness functions, assessments, decisions, principals, modules/layers/contracts, environments/failure domains/replicas, security zones/classifications/gateways, thresholds, lifecycle/waivers/migrations, and trade-study options/variants.
-
-## 3. Create and edit JSON safely
-
-Start from a schema-linked starter:
+Start from a schema-linked template:
 
 ```bash
 ./architecture-check init --output architecture.json
 ```
 
-- Unknown JSON keys are rejected at every nesting level. Fix typos instead of using `--allow-unknown-fields` unless forward compatibility requires it.
-- Optional fields may be omitted and are defaulted; required fields in array elements are never synthesized.
-- Include `"$schema"` at the root if using an editor with JSON Schema support.
-- `Assessment` required fields: `scenario`, `verdict` (`pass`/`fail`/`unknown`), `source`, `artifactVersion`, `recordedAt`.
-- `Assessment` optional fields: `expiresAt`, `observed`, `observedUnit`, `artifactDigest`, `commit`, `issuer`, `signature`.
-- `ZoneGateway` supports optional `approver` (declared principal ID) and `expiresAt`.
-- `Waiver` supports optional `rule`.
-- `ComponentArtifact` has `component`, `version`, optional `digest`.
-- `RuntimeObservation` has required `component`, `unit`, `artifactVersion`; optional `environment`, `collectedAt`, `source`, `digest`.
+The model has fields for components, owners, ports/connectors, stores/reads/writes, deployment units/placements, component artifacts, goals/scenarios/fitness functions, assessments, decisions, principals, modules/layers/contracts, environments/failure domains/replicas, trust zones/classifications/gateways, thresholds, lifecycle/waivers/migrations, and trade options.
 
-## 4. Validate with the right profile and trusted time
+JSON parsing is strict. Unknown keys fail with a JSON Pointer. Required array-element fields are never filled from defaults.
 
-`--as-of` is **required** and overrides the model's `asOf`. Never use model-authored time as trusted gate time.
+Key optional fields:
+
+| Type | Optional fields |
+|---|---|
+| `Assessment` | `expiresAt`, `observed`, `observedUnit`, `artifactDigest`, `commit`, `issuer`, `signature` |
+| `LifecycleRecord` | `replacedBy` |
+| `Waiver` | `rule` |
+| `ZoneGateway` | `approver`, `expiresAt` |
+| `RuntimeObservation` | `environment`, `collectedAt`, `source`, `digest` |
+| `ComponentArtifact` | `digest` |
+
+## Gate
 
 ```bash
 NOW="$(date +%s)"
-./architecture-check validate-architecture architecture.json --as-of "$NOW" --standard --format pretty
+./architecture-check validate-architecture architecture.json --as-of "$NOW" --standard
 ./architecture-check validate-architecture architecture.json --as-of "$NOW" --strict
+./architecture-check validate-architecture architecture.json --as-of "$NOW" --policy policy.json
 ```
+
+`--as-of` replaces the model's `asOf`. It is required.
 
 Profiles:
 
-- `minimal`: kernel + validation + `archOk`, no owner-principal/waiver/retirement policy.
-- `standard`: adds owner principals, decision records/links, module policy, expired/retired hygiene, and minimum component/goal/scenario counts.
-- `strict`: enables all policy checks and metadata coverage, including evidence expiry, evidence binding (`artifactDigest`, `commit`, `issuer`), gateway approver/expiry, trust downgrades, observed units, production failure-domain coverage, security assignments, thresholds, modules, lifecycle, replica policies, decisions, and trade options.
+- `minimal`: kernel, validation, `archOk`; owner-principal, waiver, and retirement policy off.
+- `standard`: adds owner principals, decision records/links, module policy, expired/retired hygiene, minimum component/goal/scenario counts.
+- `strict`: enables all policy checks and metadata coverage. This includes evidence expiry and binding metadata, observed units, gateway approver/expiry, trust downgrades, production failure-domain coverage, accepted decision records, security coverage, thresholds, modules, lifecycle, replicas, decisions, and trade options.
 
-`DecisionRecord.status` must be `accepted` for policy; proposed/rejected/superseded records do not count.
+Exit codes: `0` accepted, `1` rejected, `2` usage, `3` I/O, `4` JSON/decode. Errors are JSON on stderr.
 
-Exit codes: `0` accepted, `1` rejected, `2` usage, `3` I/O, `4` JSON/decode error. Errors are JSON envelopes on stderr.
+## Policy, waivers, baselines
 
-## 5. Use custom policy, waivers, and baselines for real teams
+A custom policy file is a partial JSON object overlaid on `PolicyProfile.standard`:
 
 ```bash
 ./architecture-check show-policy --strict --output policy.json
-./architecture-check validate-architecture architecture.json --as-of "$NOW" --policy custom-policy.json
+./architecture-check validate-architecture architecture.json --as-of "$NOW" --policy policy.json
 ```
 
-A policy file is a partial JSON object overlaid on `PolicyProfile.standard` and validated against `schema/policy-profile.schema.json`.
-
-A waiver only suppresses a matching violation when unexpired at trusted `--as-of`, its optional `rule` matches the violation rule, and its `subject` matches one of the violation's subjects. Suppressed findings remain visible in `waivedPolicyViolations`.
-
-For legacy debt:
+A waiver applies when it is unexpired at `--as-of`, its optional `rule` matches the violation rule, and its `subject` matches a violation subject. Suppressed findings appear in `waivedPolicyViolations`.
 
 ```bash
 ./architecture-check validate-architecture architecture.json --as-of "$NOW" --write-baseline baseline.json
 ./architecture-check validate-architecture architecture.json --as-of "$NOW" --baseline baseline.json
 ```
 
-Baselines accept only exact fingerprinted validation/policy/goal findings. New findings fail; kernel violations cannot be baselined.
+Baselines accept exact fingerprinted validation, policy, and goal findings. New findings fail. Kernel violations cannot be baselined.
 
-## 6. Analyze evidence and trade-offs
-
-- Valid evidence requires a declared source, `artifactVersion == modelVersion`, `recordedAt <= asOf`, and unexpired `expiresAt` when present.
-- Strict policy requires expiry and binding metadata on assessments. Binding fields and signatures are **not cryptographically verified** by the CLI; do not describe them as trusted attestations without an external verifier.
-- Evidence conflicts (`pass` + `fail`) and unverified/violated goals are reported distinctly.
-- Quantitative checks require every provenance-valid passing assessment to include a measured value and a matching `observedUnit` under strict policy.
-
-Trade studies:
+## Trade studies
 
 ```bash
-./architecture-check validate-trade trade-study.json --as-of "$NOW" --strict
+./architecture-check validate-trade study.json --as-of "$NOW" --strict
 ```
 
-Trade conclusions are relative to explored options and recorded evidence. Trade-study gates evaluate trade problems and variant/option coverage; they do not apply every architecture-layer policy to the embedded architecture.
+Trade results are relative to the listed options and evidence. Trade-study gates check trade problems plus variant and option coverage; they do not apply every architecture-layer policy to the embedded architecture.
 
-## 7. Reconcile runtime observations
+## Runtime reconciliation
 
-Observations are trusted caller input, not authenticated telemetry:
+```json
+[
+  {
+    "component": "web",
+    "unit": "prod-cluster",
+    "artifactVersion": 1,
+    "collectedAt": 95,
+    "source": "prod-collector",
+    "digest": "sha256:web-v1"
+  }
+]
+```
 
 ```bash
 ./architecture-check reconcile-architecture architecture.json observations.json \
   --strict --as-of "$NOW" --max-observation-age 3600
 ```
 
-Reconciliation checks per-component `ComponentArtifact` versions/digests (falling back to `modelVersion`), declared placements, duplicate/conflicting observations, environment labels, observation source, collection timestamps, future timestamps, and staleness. `clean` means the selected policy gate accepted **and** no runtime issue was found. Exit `0` only when clean.
+Reconciliation checks placements, per-component versions and digests, environment labels, duplicates, conflicts, source presence, timestamps, future timestamps, and staleness. `clean` requires the policy gate to accept and zero runtime issues. Exit `0` only when clean.
 
-## 8. Output and CI integration
+## Output
 
-- `--format json` (default): machine report envelope with `schemaVersion`, `toolVersion`, `inputSha256`, `modelSha256`, `policySha256`, `asOf`, `timeSource`, profile, and gate fields.
-- `--format pretty`: human summary.
-- `--format sarif` (architecture gate only): SARIF 2.1.0 for code scanning.
+- `--format json`: deterministic envelope with schema/tool versions, input/model/policy SHA-256, profile, and `asOf`.
+- `--format pretty`: terminal summary.
+- `--format sarif`: SARIF 2.1.0 for architecture gates.
 - `--format junit`: JUnit XML.
-- `--output FILE`: write report to a file.
-- `-` as file reads stdin.
-- GitHub Action: `action.yml`; pre-commit: `.pre-commit-hooks.yaml`.
+- `--output FILE`: write output to a file; `-` as input reads stdin.
 
-## 9. Report findings faithfully
+## Report wording
 
-Separate:
+State the profile, trusted time, and object being checked:
 
-- model defects (`validationProblems`);
-- invalid or missing evidence (`invalidAssessments`, policy violations);
-- policy violations and waived violations;
-- design trade-offs;
-- runtime drift/issues;
-- external/runtime unknowns.
+- "passes the strict policy gate on the submitted model at `asOf`"
+- "aligned under provenance-valid recorded evidence"
+- "no forced trade-off among the listed options"
+- "reconciliation clean under supplied observations"
 
-Never say an architecture is “verified” without naming the predicate/profile. Good wording:
+Do not say "verified" without naming the predicate and profile. Evidence binding fields are completeness-checked, not signature-verified. Source extraction, authenticated telemetry, and unmodeled properties are outside the checker.
 
-- “passes the strict policy gate on the submitted model at trusted `asOf`”
-- “aligned under provenance-valid recorded evidence”
-- “no forced trade-off in the explored option set”
-- “reconciliation clean under supplied observations”
+## Change the library
 
-State that evidence truth, cryptographic attestation verification, source extraction, authenticated telemetry, and unmodeled semantics are outside the Lean guarantee. Read `architecture-lean/docs/03-soundness-and-limits.md` before making strong assurance claims.
+Read `architecture-lean/docs/08-extending.md`.
 
-## 10. Extending the library
+- No Lean `axiom`, `sorry`, `admit`, or `native_decide`.
+- Every `Architecture` field has a default.
+- Every module under `Architecture/` is imported from `Architecture.lean`.
+- JSON-visible changes update strict validators, default templates, schemas, fixtures, tests, and docs.
+- Kernel changes update consistency and independence witnesses and `scripts/AxiomAudit.lean`.
 
-Read `architecture-lean/docs/08-extending.md`. Non-negotiables:
-
-- no Lean `axiom`, `sorry`, `admit`, or `native_decide`;
-- every `Architecture` field has a default;
-- every `Architecture/*.lean` module is reachable from `Architecture.lean`;
-- every policy/validation change updates `Policy.lean`, strict JSON validators, schemas, fixtures, docs, and tests;
-- every kernel change updates consistency and independence witnesses and `scripts/AxiomAudit.lean`;
-- run `python3 scripts/check_schemas.py` and `./scripts/verify.sh`.
-
-## Files to read
-
-- `README.md`, `architecture-lean/README.md`
-- `architecture-lean/docs/01-axioms.md` through `docs/08-extending.md`
-- `architecture-lean/schema/README.md`
-- `architecture-lean/schema/architecture.schema.json`
-- `architecture-lean/schema/trade-study.schema.json`
-- `architecture-lean/schema/policy-profile.schema.json`
-- `architecture-lean/examples/`
+Run `python3 architecture-lean/scripts/check_schemas.py` and `cd architecture-lean && ./scripts/verify.sh`.

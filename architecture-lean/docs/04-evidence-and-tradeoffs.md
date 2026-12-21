@@ -213,10 +213,11 @@ provenance-valid passing assessments for its scenario:
 |---|---|
 | `missingObservation scenario` | No provenance-valid passing assessment exists; a failing assessment does not establish compliance |
 | `missingMeasuredValue scenario` | A passing assessment has `observed = none` |
+| `missingMeasuredUnit scenario unit` | A passing assessment has `observedUnit = none` |
+| `unitMismatch scenario expected actual` | The observed unit differs from the threshold unit |
 | `thresholdViolation scenario observed` | A passing assessment has `observed = some v` and `thresholdMet` is false |
 
-Every provenance-valid pass must carry a measured value meeting the threshold;
-one measured pass does not excuse another pass with `observed = none`.
+Every provenance-valid pass must carry a measured value and unit meeting the threshold. One measured pass does not excuse another pass with `observed = none`.
 `noObservedValue` (`Architecture.Examples.Quantitative`) proves
 `[.missingMeasuredValue "checkout-latency"]`, and
 `mixedMeasurementArchitecture` (`Architecture.Examples.Assurance`) adds an
