@@ -7,7 +7,8 @@ const os = require('node:os');
 const path = require('node:path');
 
 function input(name) {
-  return (process.env[`INPUT_${name.replace(/ /g, '_').toUpperCase()}`] || '').trim();
+  const key = name.replace(/[- ]/g, '_').toUpperCase();
+  return (process.env[`INPUT_${key}`] || '').trim();
 }
 
 function fail(message) {
