@@ -29,7 +29,7 @@ def baseArchitecture : Architecture where
   fitnessFunctions :=
     [ ⟨"ff-checkout-latency", "checkout-latency", .test⟩ ]
   assessments :=
-    [ ⟨"checkout-latency", .pass, "ci-checkout", 1, 50, some 200, some 120⟩ ]
+    [ ⟨"checkout-latency", .pass, "ci-checkout", 1, 50, some 200, some 120, some "ms", some "sha256:artifact", some "commit-main", some "ci-checkout", some "sig-main"⟩ ]
   decisions := [ ⟨"d-sync-checkout"⟩ ]
   decisionOwners := [ ⟨"d-sync-checkout", "team-orders"⟩ ]
   principals :=

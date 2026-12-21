@@ -12,20 +12,15 @@ LINK = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
 
 
 def markdown_files() -> list[str]:
-    files = [
-        os.path.join(REPO_ROOT, "README.md"),
-        os.path.join(REPO_ROOT, "SKILL.md"),
-        os.path.join(REPO_ROOT, "CONTRIBUTING.md"),
-        os.path.join(PROJECT_ROOT, "README.md"),
-    ]
-    docs = os.path.join(PROJECT_ROOT, "docs")
-    if os.path.isdir(docs):
-        files += [
-            os.path.join(docs, name)
-            for name in sorted(os.listdir(docs))
-            if name.endswith(".md")
-        ]
-    return [path for path in files if os.path.exists(path)]
+    """All published Markdown files; skip .git, build output, and ignored local docs."""
+    excluded = {".git", ".lake", "node_modules", "software-architecture-field-guide"}
+    files: list[str] = []
+    for root, dirs, names in os.walk(REPO_ROOT):
+        dirs[:] = [d for d in sorted(dirs) if d not in excluded]
+        for name in sorted(names):
+            if name.endswith(".md"):
+                files.append(os.path.join(root, name))
+    return files
 
 
 def main() -> int:

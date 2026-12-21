@@ -165,7 +165,7 @@ def main() -> int:
             err(f"{schema_path.relative_to(ROOT)} is not valid JSON: {exc}")
             return
         fields = structure_fields(struct_path, struct_name)
-        props = set(schema.get("properties", {}).keys())
+        props = set(schema.get("properties", {}).keys()) - {"$schema"}
         expected = set(fields.keys())
         if props != expected:
             err(
@@ -194,7 +194,7 @@ def main() -> int:
     )
 
     # 7. Fixtures must be exercised by scripts/verify.sh.
-    verify = read(ROOT / "scripts/verify.sh")
+    verify = read(ROOT / "scripts/verify.sh") + read(ROOT / "scripts/check_schemas.py")
     fixture_dir = ROOT / "examples"
     if fixture_dir.is_dir():
         unexercised = [
@@ -203,9 +203,9 @@ def main() -> int:
             if path.name not in verify
         ]
         if unexercised:
-            err("example fixtures not referenced in scripts/verify.sh: " + ", ".join(unexercised))
+            err("example fixtures not referenced in verification scripts: " + ", ".join(unexercised))
         else:
-            NOTES.append(f"all {len(list(fixture_dir.glob('*.json')))} example fixtures are exercised by verify.sh")
+            NOTES.append(f"all {len(list(fixture_dir.glob('*.json')))} example fixtures are exercised by verification scripts")
 
     # 8. Axiom audit must mention core consistency and independence theorems.
     audit = read(ROOT / "scripts/AxiomAudit.lean")

@@ -28,11 +28,34 @@ def mergeJsonFuel : Nat → Json → Json → Json
 fields (`scenario`, `verdict`, `source`, `artifactVersion`, `recordedAt`) must be
 present in input JSON and are never filled with placeholders. -/
 def defaultAssessmentJson : Json :=
-  Json.mkObj [("expiresAt", Json.null), ("observed", Json.null)]
+  Json.mkObj
+    [ ("expiresAt", Json.null)
+    , ("observed", Json.null)
+    , ("observedUnit", Json.null)
+    , ("artifactDigest", Json.null)
+    , ("commit", Json.null)
+    , ("issuer", Json.null)
+    , ("signature", Json.null) ]
 
 /-- Only the optional `replacedBy` field is defaulted for lifecycle elements. -/
 def defaultLifecycleJson : Json :=
   Json.mkObj [("replacedBy", Json.null)]
+
+/-- Optional `rule` is defaulted for waiver elements. -/
+def defaultWaiverJson : Json :=
+  Json.mkObj [("rule", Json.null)]
+
+/-- Optional approval metadata is defaulted for zone gateway elements. -/
+def defaultGatewayJson : Json :=
+  Json.mkObj [("approver", Json.null), ("expiresAt", Json.null)]
+
+/-- Optional runtime observation metadata is defaulted for observation elements. -/
+def defaultObservationJson : Json :=
+  Json.mkObj
+    [ ("environment", Json.null)
+    , ("collectedAt", Json.null)
+    , ("source", Json.null)
+    , ("digest", Json.null) ]
 
 /-- Apply an optional-field JSON template to each element of an array. -/
 def applyArrayTemplate (fuel : Nat) (template : Json) : Json → Json
@@ -46,6 +69,8 @@ def normalizeArchitectureFields (j : Json) : Json :=
         match entry.1 with
         | "assessments" => ("assessments", applyArrayTemplate 3 defaultAssessmentJson entry.2)
         | "lifecycle" => ("lifecycle", applyArrayTemplate 3 defaultLifecycleJson entry.2)
+        | "waivers" => ("waivers", applyArrayTemplate 3 defaultWaiverJson entry.2)
+        | "zoneGateways" => ("zoneGateways", applyArrayTemplate 3 defaultGatewayJson entry.2)
         | _ => entry)
       Json.mkObj entries
   | other => other
@@ -88,42 +113,234 @@ def mergeTradeStudyDefaults (userJson : Json) : Json :=
       Json.mkObj entries
   | other => other
 
-/-- Parse a JSON string into an `Architecture` value, filling omitted/default
-object fields. Required array-element fields are still required. -/
-def parseArchitectureJson (input : String) : Except String Architecture := do
+/-! ## Strict JSON key validation -/
+
+/-- Field names of a type's derived JSON encoding. -/
+def allowedKeysOf {α : Type} [Inhabited α] [ToJson α] : List String :=
+  match toJson (default : α) with
+  | .obj map => map.toList.map Prod.fst
+  | _ => []
+
+def checkObjectKeys {α : Type} [Inhabited α] [ToJson α]
+    (ptr : String) (j : Json) (extraAllowed : List String := []) :
+    Except String Unit :=
+  match j with
+  | .obj map =>
+      let allowed := allowedKeysOf (α := α) ++ extraAllowed
+      let unknown := (map.toList.map Prod.fst).filter (fun k => !allowed.contains k)
+      match unknown with
+      | [] => .ok ()
+      | k :: _ => .error s!"unknown field at {ptr}.{k}"
+  | _ => .error s!"{ptr}: expected JSON object"
+
+def checkArrayWith (ptr : String) (item : String → Json → Except String Unit)
+    : Json → Except String Unit
+  | .arr xs =>
+      let rec go (i : Nat) : List Json → Except String Unit
+        | [] => .ok ()
+        | x :: rest => do
+            item s!"{ptr}[{i}]" x
+            go (i + 1) rest
+      go 0 xs.toList
+  | _ => .error s!"{ptr}: expected JSON array"
+
+def checkObjectArray {α : Type} [Inhabited α] [ToJson α]
+    (ptr : String) (j : Json) : Except String Unit :=
+  checkArrayWith ptr (fun p v => checkObjectKeys (α := α) p v) j
+
+def validateWeightedOptionArray (ptr : String) (j : Json) : Except String Unit :=
+  checkArrayWith ptr (fun p v => do
+    checkObjectKeys (α := WeightedOption) p v
+    match v with
+    | .obj map =>
+        match map.get? "scores" with
+        | some scores => checkObjectArray (α := PartialScore) s!"{p}.scores" scores
+        | none => pure ()
+    | _ => pure ()) j
+
+def validateArchitectureKeys (ptr : String) (allowSchema : Bool) (j : Json) :
+    Except String Unit :=
+  let extra := if allowSchema then ["$schema"] else []
+  checkObjectKeys (α := Architecture) ptr j extra >>= fun _ =>
+  match j with
+  | .obj map =>
+      let rec go (entries : List (String × Json)) : Except String Unit :=
+        match entries with
+        | [] => .ok ()
+        | (k, v) :: rest =>
+            let p := s!"{ptr}.{k}"
+            let step : Except String Unit :=
+              match k with
+              | "componentOwners" => checkObjectArray (α := OwnerOf) p v
+              | "ports" => checkObjectArray (α := Port) p v
+              | "connectors" => checkObjectArray (α := Connector) p v
+              | "stores" => checkObjectArray (α := DataStore) p v
+              | "storeOwners" => checkObjectArray (α := OwnerOf) p v
+              | "writes" => checkObjectArray (α := WriteAccess) p v
+              | "reads" => checkObjectArray (α := ReadAccess) p v
+              | "placements" => checkObjectArray (α := Placement) p v
+              | "componentArtifacts" => checkObjectArray (α := ComponentArtifact) p v
+              | "goals" => checkObjectArray (α := Goal) p v
+              | "goalOwners" => checkObjectArray (α := OwnerOf) p v
+              | "scenarios" => checkObjectArray (α := Scenario) p v
+              | "fitnessFunctions" => checkObjectArray (α := FitnessFunction) p v
+              | "assessments" => checkObjectArray (α := Assessment) p v
+              | "decisions" => checkObjectArray (α := Decision) p v
+              | "decisionOwners" => checkObjectArray (α := OwnerOf) p v
+              | "principals" => checkObjectArray (α := Principal) p v
+              | "modules" => checkObjectArray (α := Module) p v
+              | "moduleDependencies" => checkObjectArray (α := ModuleDependency) p v
+              | "layers" => checkObjectArray (α := Layer) p v
+              | "moduleLayers" => checkObjectArray (α := ModuleLayer) p v
+              | "portContracts" => checkObjectArray (α := PortContract) p v
+              | "environments" => checkObjectArray (α := Environment) p v
+              | "environmentUnits" => checkObjectArray (α := EnvironmentUnit) p v
+              | "failureDomains" => checkObjectArray (α := FailureDomain) p v
+              | "unitDomains" => checkObjectArray (α := UnitDomain) p v
+              | "replicaPolicies" => checkObjectArray (α := ComponentReplicaPolicy) p v
+              | "separationRequirements" => checkObjectArray (α := SeparationRequirement) p v
+              | "trustZones" => checkObjectArray (α := TrustZone) p v
+              | "componentZones" => checkObjectArray (α := ComponentZone) p v
+              | "dataClassifications" => checkObjectArray (α := StoreClassification) p v
+              | "componentClearances" => checkObjectArray (α := ComponentClearance) p v
+              | "zoneGateways" => checkObjectArray (α := ZoneGateway) p v
+              | "scenarioThresholds" => checkObjectArray (α := ScenarioThreshold) p v
+              | "evidenceSources" => checkObjectArray (α := EvidenceSource) p v
+              | "decisionRecords" => checkObjectArray (α := DecisionRecord) p v
+              | "decisionLinks" => checkObjectArray (α := DecisionLink) p v
+              | "lifecycle" => checkObjectArray (α := LifecycleRecord) p v
+              | "migrations" => checkObjectArray (α := Migration) p v
+              | "waivers" => checkObjectArray (α := Waiver) p v
+              | _ => .ok ()
+            step >>= fun _ => go rest
+      go map.toList
+  | _ => .error s!"{ptr}: expected JSON object for Architecture"
+
+def validateVariantArray (ptr : String) (j : Json) : Except String Unit :=
+  checkArrayWith ptr (fun p v => do
+    checkObjectKeys (α := OptionVariant) p v
+    match v with
+    | .obj map =>
+        match map.get? "architecture" with
+        | some arch => validateArchitectureKeys s!"{p}.architecture" false arch
+        | none => pure ()
+    | _ => pure ()) j
+
+def validateTradeStudyKeys (ptr : String) (allowSchema : Bool) (j : Json) :
+    Except String Unit :=
+  let extra := if allowSchema then ["$schema"] else []
+  checkObjectKeys (α := TradeStudy) ptr j extra >>= fun _ =>
+  match j with
+  | .obj map =>
+      let rec go (entries : List (String × Json)) : Except String Unit :=
+        match entries with
+        | [] => .ok ()
+        | (k, v) :: rest =>
+            let p := s!"{ptr}.{k}"
+            let step : Except String Unit :=
+              match k with
+              | "architecture" => validateArchitectureKeys p false v
+              | "options" => checkObjectArray (α := DesignOption) p v
+              | "goalWeights" => checkObjectArray (α := GoalWeight) p v
+              | "weightedOptions" => validateWeightedOptionArray p v
+              | "variants" => validateVariantArray p v
+              | _ => .ok ()
+            step >>= fun _ => go rest
+      go map.toList
+  | _ => .error s!"{ptr}: expected JSON object for TradeStudy"
+
+def validatePolicyProfileKeys (ptr : String) (j : Json) : Except String Unit :=
+  checkObjectKeys (α := PolicyProfile) ptr j
+
+def validateObservationsKeys (ptr : String) (j : Json) : Except String Unit :=
+  match j with
+  | .arr xs =>
+      checkArrayWith ptr (fun p v => checkObjectKeys (α := RuntimeObservation) p v) (Json.arr xs)
+  | _ => .error s!"{ptr}: runtime observations must be a JSON array"
+
+/-! ## Parsers -/
+
+/-- Parse a JSON string into an `Architecture` value with strict unknown-key
+checking when `allowUnknown` is false. Omitted optional object fields are
+filled; required array-element fields are still required. -/
+def parseArchitectureJsonWith (allowUnknown : Bool) (input : String) :
+    Except String Architecture := do
   let json ← Json.parse input
+  if !allowUnknown then
+    validateArchitectureKeys "$" true json
   FromJson.fromJson? (mergeArchitectureDefaults json)
 
-/-- Parse a JSON string into a `TradeStudy` value, filling omitted optional
-object fields. `architecture` and required variant fields must be present. -/
-def parseTradeStudyJson (input : String) : Except String TradeStudy := do
+def parseArchitectureJson (input : String) : Except String Architecture :=
+  parseArchitectureJsonWith false input
+
+/-- Parse a trade study with strict unknown-key checking unless opted out. -/
+def parseTradeStudyJsonWith (allowUnknown : Bool) (input : String) :
+    Except String TradeStudy := do
   let json ← Json.parse input
+  if !allowUnknown then
+    validateTradeStudyKeys "$" true json
   match json with
   | Json.obj map =>
       match map.get? "architecture" with
-      | none => throw "missing required field 'architecture'"
+      | none => throw "missing required field at $.architecture"
       | some _ => FromJson.fromJson? (mergeTradeStudyDefaults json)
   | _ => throw "TradeStudy input must be a JSON object"
 
-/-- Parse a JSON array of runtime observations. -/
-def parseRuntimeObservationsJson (input : String) :
+def parseTradeStudyJson (input : String) : Except String TradeStudy :=
+  parseTradeStudyJsonWith false input
+
+/-- Parse a JSON object of policy fields overlaid on `PolicyProfile.standard`. -/
+def parsePolicyJsonWith (allowUnknown : Bool) (input : String) :
+    Except String PolicyProfile := do
+  let json ← Json.parse input
+  if !allowUnknown then
+    validatePolicyProfileKeys "$" json
+  match json with
+  | .obj _ => FromJson.fromJson? (mergeJsonFuel 2 (toJson PolicyProfile.standard) json)
+  | _ => throw "policy profile must be a JSON object"
+
+def parsePolicyJson (input : String) : Except String PolicyProfile :=
+  parsePolicyJsonWith false input
+
+/-- Parse a JSON array of runtime observations. Optional fields are defaulted;
+unknown keys are rejected unless `allowUnknown`. -/
+def parseRuntimeObservationsJsonWith (allowUnknown : Bool) (input : String) :
     Except String (List RuntimeObservation) := do
   let json ← Json.parse input
-  FromJson.fromJson? json
+  if !allowUnknown then
+    validateObservationsKeys "$" json
+  match json with
+  | Json.arr elements =>
+      let normalized := Json.arr (elements.map (mergeJsonFuel 3 defaultObservationJson))
+      FromJson.fromJson? normalized
+  | _ => throw "runtime observations must be a JSON array"
 
-/-- Reconciliation report against external runtime observations. -/
-structure RuntimeReconciliationReport where
-  architectureValid : Bool
-  issues : List RuntimeIssue
-  clean : Bool
+def parseRuntimeObservationsJson (input : String) :
+    Except String (List RuntimeObservation) :=
+  parseRuntimeObservationsJsonWith false input
+
+/-! ## Baseline files -/
+
+/-- A set of fingerprinted legacy violations accepted by CLI ratchet runs. -/
+structure BaselineFile where
+  schemaVersion : String := "1.0.0"
+  entries : List String := []
   deriving DecidableEq, Repr, Inhabited, ToJson, FromJson
 
-def runtimeReconciliationReport (A : Architecture)
-    (observations : List RuntimeObservation) : RuntimeReconciliationReport :=
-  let issues := runtimeIssues A observations
-  { architectureValid := architectureValid A
-    issues := issues
-    clean := architectureValid A && issues.isEmpty }
+def parseBaselineJsonWith (allowUnknown : Bool) (input : String) :
+    Except String BaselineFile := do
+  let json ← Json.parse input
+  if !allowUnknown then
+    checkObjectKeys (α := BaselineFile) "$" json
+  FromJson.fromJson? (mergeJsonFuel 3 (toJson ({} : BaselineFile)) json)
+
+def parseBaselineJson (input : String) : Except String BaselineFile :=
+  parseBaselineJsonWith false input
+
+def encodeBaselineFile (value : BaselineFile) : String :=
+  (toJson value).compress
+
+/-! ## Encoders -/
 
 /-- Compact JSON encoding with deterministic object key order (derived). -/
 def encodeJson {α : Type} [ToJson α] (value : α) : String :=
@@ -133,6 +350,9 @@ def encodeArchitecture (value : Architecture) : String :=
   encodeJson value
 
 def encodeTradeStudy (value : TradeStudy) : String :=
+  encodeJson value
+
+def encodePolicyProfile (value : PolicyProfile) : String :=
   encodeJson value
 
 def encodeArchitectureReport (value : ArchitectureGateReport) : String :=

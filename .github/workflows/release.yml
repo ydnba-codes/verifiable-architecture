@@ -1,0 +1,159 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Check tag matches package and CLI version
+        shell: bash
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' architecture-lean/lakefile.toml)"
+          if [ "v${version}" != "${GITHUB_REF_NAME}" ]; then
+            echo "tag ${GITHUB_REF_NAME} does not match lakefile version ${version}" >&2
+            exit 1
+          fi
+          grep -q "toolVersion : String := \"${version}\"" architecture-lean/CheckMain.lean
+
+      - name: Install pinned elan
+        shell: bash
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/58e8d545e33641f66dbcbd22c4283109e71757be/elan-init.sh -o "$RUNNER_TEMP/elan-init.sh"
+          PY="$(command -v python3 || command -v python)"
+          "$PY" - "$RUNNER_TEMP/elan-init.sh" <<'PY'
+          import hashlib, pathlib, sys
+          expected = "4bacca9502cb89736fe63d2685abc2947cfbf34dc87673504f1bb4c43eda9264"
+          actual = hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest()
+          if actual != expected:
+              raise SystemExit(f"elan installer checksum mismatch: {actual}")
+          PY
+          sh "$RUNNER_TEMP/elan-init.sh" -y --no-modify-path
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Determine release asset name
+        id: asset
+        shell: bash
+        run: |
+          case "${RUNNER_OS}" in
+            Windows)
+              asset="architecture-check-windows-x86_64.exe"
+              binary=".lake/build/bin/architecture-check.exe"
+              ;;
+            macOS)
+              arch="$(uname -m)"
+              if [ "$arch" = "aarch64" ]; then arch="arm64"; fi
+              asset="architecture-check-macos-${arch}"
+              binary=".lake/build/bin/architecture-check"
+              ;;
+            *)
+              arch="$(uname -m)"
+              if [ "$arch" = "amd64" ]; then arch="x86_64"; fi
+              asset="architecture-check-linux-${arch}"
+              binary=".lake/build/bin/architecture-check"
+              ;;
+          esac
+          echo "asset=${asset}" >> "$GITHUB_OUTPUT"
+          echo "binary=${binary}" >> "$GITHUB_OUTPUT"
+
+      - name: Build standalone CLI
+        shell: bash
+        run: |
+          cd architecture-lean
+          export PATH="$HOME/.elan/bin:$PATH"
+          lake build architecture-check
+          mkdir -p ../dist
+          cp "${{ steps.asset.outputs.binary }}" "../dist/${{ steps.asset.outputs.asset }}"
+          "./${{ steps.asset.outputs.binary }}" --version
+
+      - name: Upload binary artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: binary-${{ matrix.os }}
+          path: dist/${{ steps.asset.outputs.asset }}
+          if-no-files-found: error
+
+  publish:
+    name: publish GitHub release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Download release binaries
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: dist
+          pattern: binary-*
+          merge-multiple: true
+
+      - name: Generate checksums and SBOM metadata
+        shell: bash
+        run: |
+          cd dist
+          sha256sum architecture-check-* > SHA256SUMS
+          PY="$(command -v python3 || command -v python)"
+          "$PY" - <<'PY'
+          import hashlib, json, pathlib, os
+          version = os.environ["GITHUB_REF_NAME"].lstrip("v")
+          files = []
+          for p in sorted(pathlib.Path('.').glob('architecture-check-*')):
+              b = p.read_bytes()
+              files.append({
+                  "path": p.name,
+                  "sha256": hashlib.sha256(b).hexdigest(),
+                  "size": len(b),
+              })
+          sbom = {
+              "bomFormat": "CycloneDX",
+              "specVersion": "1.5",
+              "version": 1,
+              "metadata": {
+                  "component": {
+                      "type": "application",
+                      "name": "architecture-check",
+                      "version": version,
+                      "licenses": [{"license": {"id": "LicenseRef-MITNC-1.0"}}],
+                  }
+              },
+              "components": [],
+              "properties": [
+                  {"name": "artifact-files", "value": json.dumps(files, separators=(",", ":"))}
+              ],
+          }
+          pathlib.Path('SBOM.cdx.json').write_text(json.dumps(sbom, indent=2) + "\n")
+          PY
+          cat SHA256SUMS
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" dist/* \
+            --repo "${{ github.repository }}" \
+            --title "Verifiable Architecture $TAG" \
+            --notes-file CHANGELOG.md \
+            --verify-tag

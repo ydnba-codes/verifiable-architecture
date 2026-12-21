@@ -1,0 +1,57 @@
+name: Verifiable Architecture Check
+description: Run the Lean-verified architecture gate in CI with a pinned standalone binary.
+inputs:
+  command:
+    description: "validate-architecture, validate-trade, or reconcile-architecture"
+    required: false
+    default: validate-architecture
+  file:
+    description: "Architecture or trade-study JSON path"
+    required: true
+  observations:
+    description: "Runtime observations JSON path (required for reconcile-architecture)"
+    required: false
+    default: ""
+  profile:
+    description: "Policy preset: minimal, standard, or strict"
+    required: false
+    default: standard
+  policy:
+    description: "Custom policy JSON file"
+    required: false
+    default: ""
+  baseline:
+    description: "Baseline JSON file"
+    required: false
+    default: ""
+  as-of:
+    description: "Trusted Unix timestamp; defaults to the runner clock"
+    required: false
+    default: ""
+  max-age:
+    description: "Maximum runtime observation age in seconds"
+    required: false
+    default: "3600"
+  format:
+    description: "CLI output format: json, pretty, junit (SARIF supported for validate-architecture)"
+    required: false
+    default: json
+  output:
+    description: "Write CLI output to this path"
+    required: false
+    default: ""
+  version:
+    description: "Release version to download (without leading v)"
+    required: false
+    default: "1.0.0"
+  cache-dir:
+    description: "Directory for downloaded CLI binaries (defaults to RUNNER_TOOL_CACHE or OS temp)"
+    required: false
+    default: ""
+  args:
+    description: "Additional CLI arguments appended verbatim"
+    required: false
+    default: ""
+runs:
+  using: node20
+  main: dist/index.js

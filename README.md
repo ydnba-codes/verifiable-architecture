@@ -5,152 +5,209 @@
 <h1 align="center">Verifiable Architecture</h1>
 
 <p align="center">
-  <strong>Turn software architecture into a finite model you can check, explain, and prove things about.</strong><br>
-  A Lean 4 library, JSON/CLI checker, and agent skill for architecture rules, evidence, trade-offs, and policy gates.
+  <strong>Turn software architecture into a finite model you can check, explain, gate, and prove things about.</strong><br>
+  A Lean 4 library, standalone JSON/CLI checker, custom policy gate, runtime reconciler, and agent workflow.
 </p>
 
 <p align="center">
   <a href="LICENSE"><img alt="License: MITNC-1.0" src="https://img.shields.io/badge/License-MITNC--1.0-red.svg"></a>
   <img alt="Lean 4" src="https://img.shields.io/badge/Lean-4.37.1-0891b2">
   <img alt="Dependencies: none" src="https://img.shields.io/badge/dependencies-none-334155">
-  <img alt="Version 1.0" src="https://img.shields.io/badge/version-1.0-059669">
+  <img alt="Version 1.0.0" src="https://img.shields.io/badge/version-1.0.0-059669">
 </p>
 
 ---
 
 ## What is Verifiable Architecture?
 
-**Verifiable Architecture** is a practical, machine-checked way to describe a software architecture and verify claims about it.
+**Verifiable Architecture** is a practical, machine-checked way to describe software architecture and gate claims about it.
 
 Instead of prose-only diagrams, you describe the architecture as a finite model: components and owners, interfaces and data stores, deployments, goals and evidence, decisions, modules, security zones, and trade options. The checker then answers precise questions:
 
 - Is the description structurally complete and internally consistent?
 - Is every owner, port, store, deployment placement, goal, and decision grounded?
-- Is the recorded evidence fresh, version-matched, and tied to a declared source?
+- Is recorded evidence fresh, bounded by an expiry, version-matched, and tied to a declared source?
+- Are evidence-binding fields present where strict policy requires them?
 - Are goals aligned, violated, or still unverified?
 - Which trade-offs are forced, which conflicts are critical, and which compromises are avoidable?
-- Does the architecture pass a chosen policy profile (minimal, standard, or strict)?
-- Does a runtime observation set drift from the declared model?
+- Does the architecture pass a chosen policy profile or a custom policy file?
+- Does a runtime observation set drift from declared placements, versions, digests, or freshness bounds?
 
-Because the checker is implemented and proved in Lean 4, the rules themselves are explicit and machine-checked: ten independent kernel axioms, proved consistency, proved independence, and reflected executable checks.
-
-The formal library lives in **[`architecture-lean/`](architecture-lean/README.md)** — the model, proofs, JSON schemas, command-line checker, fixtures, and API documentation.
-
-And **[`SKILL.md`](SKILL.md)** gives coding agents a ready-to-follow workflow for formalizing and verifying a real system with this repository.
-
-<img src="assets/workflow.svg" alt="Workflow: model, validate, analyze, gate, report" width="100%">
+The Lean 4 checker is proved against its kernel and gate entry points. The CLI adds fail-closed JSON handling, trusted-time enforcement, custom policy files, real waivers, baselines, SARIF/JUnit output, and policy-aware runtime reconciliation. The trust boundary remains explicit: evidence fields are declared by the submitter — they are checked for completeness and consistency, not cryptographically verified.
 
 ---
 
-## Get started in 2 minutes
+## Install the standalone CLI
 
-### 1. Install Lean
-
-Install [elan](https://github.com/leanprover/elan), the Lean toolchain manager:
+Release binaries do not require Lean or Python on the target machine.
 
 ```bash
-curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh -s -- -y
-export PATH="$HOME/.elan/bin:$PATH"
+# Linux x86_64 (replace asset for macOS/Windows; see Releases)
+curl -fsSL https://github.com/ydnba-codes/verifiable-architecture/releases/download/v1.0.0/architecture-check-linux-x86_64 \
+  -o architecture-check
+chmod +x architecture-check
+./architecture-check --version
 ```
 
-### 2. Verify the repository
+Release assets: `architecture-check-linux-x86_64`, `architecture-check-macos-x86_64`, `architecture-check-windows-x86_64.exe`, `SHA256SUMS`, and `SBOM.cdx.json`.
+
+Build from source:
 
 ```bash
-git clone <your-fork-or-this-repo> verifiable-architecture
+git clone https://github.com/ydnba-codes/verifiable-architecture.git
 cd verifiable-architecture/architecture-lean
-lake build
+curl -fsSL https://raw.githubusercontent.com/leanprover/elan/58e8d545e33641f66dbcbd22c4283109e71757be/elan-init.sh -o /tmp/elan-init.sh
+echo "4bacca9502cb89736fe63d2685abc2947cfbf34dc87673504f1bb4c43eda9264  /tmp/elan-init.sh" | sha256sum -c -
+sh /tmp/elan-init.sh -y
+export PATH="$HOME/.elan/bin:$PATH"
+lake build architecture-check
 ./scripts/verify.sh
 ```
 
-### 3. Check an architecture
-
-```bash
-# strict policy gate on the complete reference model
-lake exe architecture-check validate-architecture examples/verified_architecture.json --strict
-
-# a deliberately broken model (non-zero exit, JSON findings)
-lake exe architecture-check validate-architecture examples/invalid_architecture.json
-
-# a tiny model
-lake exe architecture-check validate-architecture examples/minimal_architecture.json --minimal
-
-# trade study with concrete architecture variants
-lake exe architecture-check validate-trade examples/verified_trade_study.json --strict
-
-# runtime drift against the model
-lake exe architecture-check reconcile-architecture \
-  examples/verified_architecture.json examples/runtime_observations.json
-```
-
-Or run the demo and Make targets:
-
-```bash
-lake exe architecture-demo
-make verify      # inside architecture-lean/
-```
-
 ---
 
-## What you can verify
+## Get started
 
-| Area | What the checker covers |
-|---|---|
-| **Kernel** | Unique IDs, component/goal/decision ownership, valid connectors and ports, data sovereignty, deployment grounding, goal-to-scenario-to-verification traceability, non-vacuous descriptions |
-| **Evidence** | Assessment source/version/timestamp/expiry provenance, pass/fail/unknown verdicts, evidence conflicts, satisfied/violated/unverified goals |
-| **Structure** | Module graph layer direction and cycles, port-contract compatibility, environments and failure domains, replica coverage, separation requirements |
-| **Security** | Trust zones, component zones, data classifications, clearances, cross-zone gateway approval |
-| **Quantitative** | Scenario thresholds over observed values and provenance-valid passing evidence |
-| **Governance** | Owners as declared principals, decision records and links, waiver expiry, lifecycle retirement/deprecation, migration status |
-| **Trade studies** | Forced trade-offs, critical conflicts, infeasible goals, Pareto dominance, avoidable compromise, option variants, weighted interval utility |
-| **Runtime** | Component/unit placement drift, unknown runtime entities, artifact version mismatches, missing components |
-| **Policy** | Configurable `minimal`, `standard`, and `strict` gates with explicit coverage and violation reports |
+### Create a starter model
 
-All checks operate on the submitted finite model. Evidence truth, model extraction from real systems, authenticated runtime telemetry, and deductive completeness are outside the guarantee — this is documented clearly in [Soundness and Limits](architecture-lean/docs/03-soundness-and-limits.md).
+```bash
+./architecture-check init --output architecture.json
+./architecture-check validate-architecture architecture.json --as-of 10 --format pretty
+```
 
----
+`init` writes a schema-linked starter that passes the standard gate at `--as-of 10`. Edit it to describe your system.
 
-## CLI at a glance
+### Gate a model with trusted time
 
-```text
-architecture-check validate-architecture FILE [--minimal|--standard|--strict|--profile NAME]
-architecture-check validate-trade FILE [--minimal|--standard|--strict|--profile NAME]
-architecture-check reconcile-architecture FILE OBSERVATIONS_FILE
+`--as-of` is required for every gate and reconciliation command. The model's `asOf` field is overwritten by this trusted CLI value so freshness is not controlled by the submitted file.
+
+```bash
+NOW="$(date +%s)"
+./architecture-check validate-architecture architecture.json --as-of "$NOW" --standard
+./architecture-check validate-architecture architecture.json --as-of "$NOW" --strict
+./architecture-check validate-architecture architecture.json --as-of "$NOW" --policy policy.json
 ```
 
 - **Exit `0`** — accepted / clean.
-- **Exit `1`** — rejected by validation, evidence, policy, or runtime drift; inspect the JSON report.
-- **Exit `2`** — unreadable file, invalid JSON/schema-required field, or usage error.
+- **Exit `1`** — rejected / drift / gate failure.
+- **Exit `2`** — usage error.
+- **Exit `3`** — I/O error.
+- **Exit `4`** — JSON parse or decode error, including unknown fields.
 
-Reports are deterministic JSON. Schemas and examples live in [`architecture-lean/schema/`](architecture-lean/schema/) and [`architecture-lean/examples/`](architecture-lean/examples/).
+Errors are emitted as a structured JSON envelope on `stderr`; reports go to `stdout` (or `--output FILE`).
+
+### Strict JSON and fail-closed decoding
+
+Unknown keys are rejected at every nesting level with a JSON Pointer such as `$.assessments[0].expires_at`. `--allow-unknown-fields` is an explicit opt-out for forward-compatible tooling. Closed JSON Schemas live in [`architecture-lean/schema/`](architecture-lean/schema/) and are validated independently by `scripts/check_schemas.py` in CI.
+
+### Strict policy highlights
+
+`--strict` is deliberately demanding. In addition to structural, ownership, module, contract, deployment, security, quantitative, governance, and variant checks, it requires:
+
+- accepted `DecisionRecord.status` for decisions (proposed/rejected/superseded records do not satisfy policy);
+- `expiresAt` and binding metadata (`artifactDigest`, `commit`, `issuer`) on assessments;
+- observed units matching scenario threshold units;
+- approved, unexpired zone gateways with a declared principal approver, and no trust-zone downgrades;
+- production environments with at least one unit assigned to a failure domain;
+- declared coverage for security, thresholds, replicas, lifecycle, modules, decisions, and trade options.
+
+Evidence binding metadata is completeness-checked, not cryptographically verified. A valid signature is not validated by this CLI; treat the fields as provenance declarations unless an external verifier checks them.
+
+### Waivers and baselines for brownfield adoption
+
+A waiver applies only when it is unexpired at trusted `--as-of`, its optional `rule` matches the violation rule (or is omitted), and its `subject` matches a subject of the violation. Waivers are listed under `waivedPolicyViolations` in reports.
+
+```json
+{
+  "id": "w-checkout-latency-expiry",
+  "subject": "checkout-latency",
+  "owner": "team-compliance",
+  "reason": "CI evidence migration window",
+  "expiresAt": 200,
+  "rule": "evidenceWithoutExpiry"
+}
+```
+
+For legacy debt, write and apply fingerprinted baselines:
+
+```bash
+./architecture-check validate-architecture model.json --as-of "$NOW" --write-baseline baseline.json
+./architecture-check validate-architecture model.json --as-of "$NOW" --baseline baseline.json
+```
+
+A baseline accepts only the exact fingerprinted validation, policy, and goal findings recorded in it. New findings still fail, and kernel violations cannot be baselined.
+
+### Custom policy files
+
+`--policy FILE` overlays a partial JSON object on `PolicyProfile.standard`. The schema is [`policy-profile.schema.json`](architecture-lean/schema/policy-profile.schema.json). `show-policy` prints the resolved profile.
+
+```bash
+./architecture-check show-policy --strict
+./architecture-check show-policy --strict --output policy.json
+```
+
+### Trade studies
+
+```bash
+./architecture-check validate-trade examples/verified_trade_study.json --strict --as-of 100
+```
+
+Trade-study conclusions are relative to the explored options and recorded evidence. See [JSON, CLI, and Policy](architecture-lean/docs/06-json-cli-policy.md).
+
+### Runtime reconciliation
+
+Runtime observations must now declare their placement coverage, source, timestamp, and (when expected) artifact digest.
+
+```json
+[
+  {
+    "component": "web",
+    "unit": "prod-cluster",
+    "artifactVersion": 1,
+    "collectedAt": 95,
+    "source": "prod-collector",
+    "digest": "sha256:web-v1"
+  }
+]
+```
+
+```bash
+./architecture-check reconcile-architecture architecture.json observations.json \
+  --strict --as-of "$NOW" --max-observation-age 3600
+```
+
+`clean` now means **both** the selected policy gate accepted the architecture **and** reconciliation found zero issues. Reconciliation checks every declared placement, duplicate/conflicting observations, per-component artifact versions and digests, environment mismatches, source presence, collection timestamps, future timestamps, and staleness. Observations remain trusted caller input, not authenticated telemetry.
+
+### Output formats
+
+```text
+--format json      deterministic machine report with schema/tool/input/policy SHA-256 metadata (default)
+--format pretty    terminal summary
+--format sarif     SARIF 2.1.0 for validate-architecture
+--format junit     JUnit XML for CI test reporters
+```
+
+`--output FILE` writes any format to a file. `validate-architecture -` reads a model from stdin. Flags are order-independent.
 
 ---
 
-## How it works
+## CI integration
 
-1. **Describe** your system as an `Architecture` (JSON or Lean value): entities, relationships, evidence, goals, options, policy metadata.
-2. **Validate** references, duplicates, provenance, and variants with `checkArchitecture` / `checkTradeStudy`.
-3. **Analyze** diagnostics, goal alignment, conflicts, dominance, and weighted frontiers.
-4. **Gate** with a policy profile; `gateReport` reports validation problems, diagnostics, invalid evidence, policy violations, and acceptance separately.
-5. **Reconcile** supplied runtime observations against the model when you need drift detection.
-
-The ten kernel axioms are independent and proved consistent in Lean. Additional layers are validated and policy-gated rather than folded into the kernel. See [Kernel Axioms](architecture-lean/docs/01-axioms.md) and [JSON, CLI, and Policy Profiles](architecture-lean/docs/06-json-cli-policy.md).
+- **GitHub Action:** [`action.yml`](action.yml) downloads the pinned release binary, runs the selected command, emits `::error` annotations for JSON findings, and preserves the CLI exit code.
+- **SARIF:** use `--format sarif --output architecture.sarif` and upload with code scanning.
+- **Pre-commit:** [`.pre-commit-hooks.yaml`](.pre-commit-hooks.yaml) validates changed architecture models at the current timestamp.
+- **Container:** [`Dockerfile`](Dockerfile) builds a minimal image with the standalone CLI.
+- **CI:** [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs verification on Linux, macOS, and Windows with pinned actions, a checksum-pinned elan installer, caching, read-only permissions, and timeouts.
 
 ---
 
-## Documentation
+## What is proved and what is not
 
-| Document | Contents |
-|---|---|
-| [Lean library README](architecture-lean/README.md) | Build, CLI, modules, Lean API quick start |
-| [Kernel Axioms](architecture-lean/docs/01-axioms.md) | The finite carrier and the ten axioms |
-| [Consistency and Independence](architecture-lean/docs/02-consistency-and-independence.md) | Witness models, proofs, what independence means |
-| [Soundness and Limits](architecture-lean/docs/03-soundness-and-limits.md) | What is proved and what is deliberately outside scope |
-| [Evidence and Trade-offs](architecture-lean/docs/04-evidence-and-tradeoffs.md) | Provenance, diagnostics, alignment, conflicts, dominance, weights |
-| [Coverage](architecture-lean/docs/05-coverage.md) | How the model maps to architecture practice and school families |
-| [JSON, CLI, and Policy Profiles](architecture-lean/docs/06-json-cli-policy.md) | Schemas, commands, defaults, profiles, exit codes |
-| [API Reference](architecture-lean/docs/07-api-reference.md) | Modules, functions, types, and theorem names |
-| [Extending the Library](architecture-lean/docs/08-extending.md) | How to add fields, checks, policies, or kernel axioms while preserving proofs and witness invariants |
-| [Agent Skill](SKILL.md) | Step-by-step workflow for agents formalizing and verifying real systems |
+- **Proved:** the ten kernel axioms are decidable, consistent, independent, and reflected by `kernelOk`; validation and gate acceptance are characterized by `iff` theorems; evidence filtering, diagnostics soundness/completeness, trade-study membership, and dominance have machine-checked theorems.
+- **Executable with example tests, not full reflection:** additional layer checks (`Modules`, `Contracts`, `Deployment`, `Security`, `Quantitative`, `Governance`, `Weighted`, `Runtime`) remain decidable checks with accept/reject examples. New evidence-binding, expiry, gateway-approval, environment, and waiver behavior is executable and tested, not covered by general reflection theorems.
+- **Outside the formal fragment:** source extraction, artifact-to-model truth, authenticated telemetry, cryptographic attestation verification, probability, distributed protocols, and full JSON/CLI implementation proofs.
+
+Read [Soundness and Limits](architecture-lean/docs/03-soundness-and-limits.md) before relying on “verified” language. Good wording: “passes the strict policy gate on the submitted model at trusted `asOf`.”
 
 ---
 
@@ -158,44 +215,47 @@ The ten kernel axioms are independent and proved consistent in Lean. Additional 
 
 ```text
 .
-├── README.md                     ← you are here
-├── SKILL.md                      ← agent workflow for using this repo
-├── LICENSE
+├── README.md
+├── SKILL.md                         ← agent workflow
 ├── CONTRIBUTING.md
-├── assets/                       ← logo, banner, workflow diagram
-└── architecture-lean/            ← Lean 4 library + JSON/CLI checker
-    ├── Architecture/
-    ├── CheckMain.lean            ← architecture-check CLI
-    ├── Main.lean                 ← executable demo
-    ├── docs/
-    ├── examples/                 ← JSON fixtures
-    ├── schema/                   ← JSON schemas
-    └── scripts/                  ← verification and audit pipeline
+├── LICENSE                          ← MITNC-1.0 (custom source-available terms)
+├── CHANGELOG.md / SECURITY.md / ROADMAP.md / SUPPORT.md
+├── action.yml / dist/index.js       ← Node 20 GitHub Action
+├── Dockerfile / .pre-commit-hooks.yaml
+├── .github/workflows/               ← multi-OS CI + tagged release workflow
+└── architecture-lean/
+    ├── Architecture/Kernel/         ← syntax, axioms, witnesses, proofs
+    ├── Architecture/Semantics/      ← evidence, diagnostics, layers, policy, runtime
+    ├── Architecture/IO/             ← strict JSON, SHA-256, defaults, encoders
+    ├── CheckMain.lean               ← architecture-check CLI
+    ├── Main.lean                    ← architecture-demo
+    ├── docs/                        ← formal and operational documentation
+    ├── examples/                    ← JSON fixtures
+    ├── schema/                      ← closed Draft 2020-12 schemas + report schemas
+    └── scripts/                     ← verification, schema, docs, and hook scripts
 ```
 
 ---
 
-## Development
+## Documentation
 
-```bash
-cd architecture-lean
-export PATH="$HOME/.elan/bin:$PATH"
+| Document | Contents |
+|---|---|
+| [Lean library README](architecture-lean/README.md) | Build, CLI, modules, Lean API |
+| [Kernel Axioms](architecture-lean/docs/01-axioms.md) | Finite carrier and ten axioms |
+| [Consistency and Independence](architecture-lean/docs/02-consistency-and-independence.md) | Witnesses and independence proofs |
+| [Soundness and Limits](architecture-lean/docs/03-soundness-and-limits.md) | Proved guarantees and trust boundary |
+| [Evidence and Trade-offs](architecture-lean/docs/04-evidence-and-tradeoffs.md) | Provenance, binding fields, diagnostics, dominance |
+| [Coverage](architecture-lean/docs/05-coverage.md) | Architecture practice mapping and gaps |
+| [JSON, CLI, and Policy](architecture-lean/docs/06-json-cli-policy.md) | Schemas, CLI contract, policy, waivers, baselines, runtime |
+| [API Reference](architecture-lean/docs/07-api-reference.md) | Modules, functions, types, theorems |
+| [Extending the Library](architecture-lean/docs/08-extending.md) | Extending fields, checks, policy, and proofs |
+| [Agent Skill](SKILL.md) | Agent workflow for modeling and verification |
 
-lake build
-lake exe architecture-demo
-./scripts/verify.sh
-```
+## Contributing
 
-`./scripts/verify.sh` checks:
-
-- extension invariants (`scripts/check_extension.py`): kernel axiom/witness coverage, module reachability, schema field alignment, fixture coverage, and forbidden proof shortcuts;
-- relative documentation links;
-- `lake build` with a `declaration uses 'sorry'` warning gate;
-- logical axiom dependencies of audited theorems;
-- demo and CLI fixture behavior, including accepted/rejected models, malformed/read errors, schema-required-field rejection, and runtime reconciliation.
-
-Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md). Use DCO sign-off (`git commit -s`) and run `cd architecture-lean && ./scripts/verify.sh` before opening a PR.
 
 ## License
 
-MIT + No Claude License (MITNC-1.0). See [LICENSE](LICENSE).
+MIT + No Claude License (MITNC-1.0). See [LICENSE](LICENSE). This is a custom source-available license, not an OSI-approved license; organizations should clear it with their own legal/procurement process.

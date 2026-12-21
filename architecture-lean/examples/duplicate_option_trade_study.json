@@ -1,94 +1,237 @@
-{"weightedOptions": [],
- "variants": [],
- "options":
- [{"satisfies": ["latency"], "id": "dup"}, {"satisfies": ["latency", "cost"], "id": "dup"}],
- "goalWeights": [],
- "chosen": "dup",
- "architecture":
- {"zoneGateways": [],
-  "writes": [{"writer": "orders", "store": "orders.db"}],
-  "waivers": [],
-  "unitDomains": [],
-  "trustZones": [],
-  "stores": [{"id": "orders.db"}],
-  "storeOwners": [{"subject": "orders.db", "owner": "orders"}],
-  "separationRequirements": [],
-  "scenarios":
-  [{"id": "s-latency", "goal": "latency"},
-   {"id": "s-cost", "goal": "cost"},
-   {"id": "s-audit", "goal": "audit"}],
-  "scenarioThresholds": [],
-  "replicaPolicies": [],
-  "reads": [{"store": "orders.db", "reader": "orders"}],
-  "principals":
-  [{"kind": "team", "id": "team-web"},
-   {"kind": "team", "id": "team-orders"},
-   {"kind": "team", "id": "team-compliance"}],
-  "ports":
-  [{"owner": "web", "id": "web.orders.req", "direction": "required"},
-   {"owner": "orders", "id": "orders.api.prov", "direction": "provided"}],
-  "portContracts": [],
-  "placements":
-  [{"unit": "prod-cluster", "component": "web"}, {"unit": "prod-cluster", "component": "orders"}],
-  "modules": [],
-  "moduleLayers": [],
-  "moduleDependencies": [],
-  "modelVersion": 1,
-  "migrations": [],
-  "lifecycle": [],
-  "layers": [],
-  "goals":
-  [{"priority": "critical", "id": "latency"},
-   {"priority": "critical", "id": "cost"},
-   {"priority": "optional", "id": "audit"}],
-  "goalOwners":
-  [{"subject": "latency", "owner": "team-orders"},
-   {"subject": "cost", "owner": "team-orders"},
-   {"subject": "audit", "owner": "team-compliance"}],
-  "fitnessFunctions":
-  [{"scenario": "s-latency", "kind": "test", "id": "ff-latency"},
-   {"scenario": "s-cost", "kind": "analysis", "id": "ff-cost"},
-   {"scenario": "s-audit", "kind": "monitor", "id": "ff-audit"}],
-  "failureDomains": [],
-  "evidenceSources": [{"kind": "test", "id": "ci-checkout"}],
-  "environments": [],
-  "environmentUnits": [],
-  "deploymentUnits": ["prod-cluster"],
-  "decisions": [{"id": "d-checkout"}],
-  "decisionRecords": [],
-  "decisionOwners": [{"subject": "d-checkout", "owner": "team-orders"}],
-  "decisionLinks": [],
-  "dataClassifications": [],
-  "connectors":
-  [{"server": "orders.api.prov",
-    "mode": "sync",
-    "id": "web-to-orders",
-    "client": "web.orders.req"}],
-  "components": ["web", "orders"],
-  "componentZones": [],
-  "componentOwners":
-  [{"subject": "web", "owner": "team-web"}, {"subject": "orders", "owner": "team-orders"}],
-  "componentClearances": [],
-  "assessments":
-  [{"verdict": "pass",
-    "source": "ci-checkout",
-    "scenario": "s-latency",
-    "recordedAt": 50,
-    "observed": 120,
-    "expiresAt": 200,
-    "artifactVersion": 1},
-   {"verdict": "pass",
-    "source": "ci-checkout",
-    "scenario": "s-cost",
-    "recordedAt": 50,
-    "observed": 120,
-    "expiresAt": 200,
-    "artifactVersion": 1},
-   {"verdict": "pass",
-    "source": "ci-checkout",
-    "scenario": "s-audit",
-    "recordedAt": 50,
-    "observed": 120,
-    "expiresAt": 200,
-    "artifactVersion": 1}],
-  "asOf": 100}}
+{
+  "$schema": "https://raw.githubusercontent.com/ydnba-codes/verifiable-architecture/main/architecture-lean/schema/trade-study.schema.json",
+  "weightedOptions": [],
+  "variants": [],
+  "options": [
+    {
+      "satisfies": [
+        "latency"
+      ],
+      "id": "dup"
+    },
+    {
+      "satisfies": [
+        "latency",
+        "cost"
+      ],
+      "id": "dup"
+    }
+  ],
+  "goalWeights": [],
+  "chosen": "dup",
+  "architecture": {
+    "zoneGateways": [],
+    "writes": [
+      {
+        "writer": "orders",
+        "store": "orders.db"
+      }
+    ],
+    "waivers": [],
+    "unitDomains": [],
+    "trustZones": [],
+    "stores": [
+      {
+        "id": "orders.db"
+      }
+    ],
+    "storeOwners": [
+      {
+        "subject": "orders.db",
+        "owner": "orders"
+      }
+    ],
+    "separationRequirements": [],
+    "scenarios": [
+      {
+        "id": "s-latency",
+        "goal": "latency"
+      },
+      {
+        "id": "s-cost",
+        "goal": "cost"
+      },
+      {
+        "id": "s-audit",
+        "goal": "audit"
+      }
+    ],
+    "scenarioThresholds": [],
+    "replicaPolicies": [],
+    "reads": [
+      {
+        "store": "orders.db",
+        "reader": "orders"
+      }
+    ],
+    "principals": [
+      {
+        "kind": "team",
+        "id": "team-web"
+      },
+      {
+        "kind": "team",
+        "id": "team-orders"
+      },
+      {
+        "kind": "team",
+        "id": "team-compliance"
+      }
+    ],
+    "ports": [
+      {
+        "owner": "web",
+        "id": "web.orders.req",
+        "direction": "required"
+      },
+      {
+        "owner": "orders",
+        "id": "orders.api.prov",
+        "direction": "provided"
+      }
+    ],
+    "portContracts": [],
+    "placements": [
+      {
+        "unit": "prod-cluster",
+        "component": "web"
+      },
+      {
+        "unit": "prod-cluster",
+        "component": "orders"
+      }
+    ],
+    "modules": [],
+    "moduleLayers": [],
+    "moduleDependencies": [],
+    "modelVersion": 1,
+    "migrations": [],
+    "lifecycle": [],
+    "layers": [],
+    "goals": [
+      {
+        "priority": "critical",
+        "id": "latency"
+      },
+      {
+        "priority": "critical",
+        "id": "cost"
+      },
+      {
+        "priority": "optional",
+        "id": "audit"
+      }
+    ],
+    "goalOwners": [
+      {
+        "subject": "latency",
+        "owner": "team-orders"
+      },
+      {
+        "subject": "cost",
+        "owner": "team-orders"
+      },
+      {
+        "subject": "audit",
+        "owner": "team-compliance"
+      }
+    ],
+    "fitnessFunctions": [
+      {
+        "scenario": "s-latency",
+        "kind": "test",
+        "id": "ff-latency"
+      },
+      {
+        "scenario": "s-cost",
+        "kind": "analysis",
+        "id": "ff-cost"
+      },
+      {
+        "scenario": "s-audit",
+        "kind": "monitor",
+        "id": "ff-audit"
+      }
+    ],
+    "failureDomains": [],
+    "evidenceSources": [
+      {
+        "kind": "test",
+        "id": "ci-checkout"
+      }
+    ],
+    "environments": [],
+    "environmentUnits": [],
+    "deploymentUnits": [
+      "prod-cluster"
+    ],
+    "decisions": [
+      {
+        "id": "d-checkout"
+      }
+    ],
+    "decisionRecords": [],
+    "decisionOwners": [
+      {
+        "subject": "d-checkout",
+        "owner": "team-orders"
+      }
+    ],
+    "decisionLinks": [],
+    "dataClassifications": [],
+    "connectors": [
+      {
+        "server": "orders.api.prov",
+        "mode": "sync",
+        "id": "web-to-orders",
+        "client": "web.orders.req"
+      }
+    ],
+    "components": [
+      "web",
+      "orders"
+    ],
+    "componentZones": [],
+    "componentOwners": [
+      {
+        "subject": "web",
+        "owner": "team-web"
+      },
+      {
+        "subject": "orders",
+        "owner": "team-orders"
+      }
+    ],
+    "componentClearances": [],
+    "assessments": [
+      {
+        "verdict": "pass",
+        "source": "ci-checkout",
+        "scenario": "s-latency",
+        "recordedAt": 50,
+        "observed": 120,
+        "expiresAt": 200,
+        "artifactVersion": 1
+      },
+      {
+        "verdict": "pass",
+        "source": "ci-checkout",
+        "scenario": "s-cost",
+        "recordedAt": 50,
+        "observed": 120,
+        "expiresAt": 200,
+        "artifactVersion": 1
+      },
+      {
+        "verdict": "pass",
+        "source": "ci-checkout",
+        "scenario": "s-audit",
+        "recordedAt": 50,
+        "observed": 120,
+        "expiresAt": 200,
+        "artifactVersion": 1
+      }
+    ],
+    "asOf": 100
+  }
+}

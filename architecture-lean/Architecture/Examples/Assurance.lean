@@ -29,7 +29,7 @@ def verifiedArchitecture : Architecture :=
     componentClearances :=
       [ ⟨"web", .publicData⟩
       , ⟨"orders", .confidentialData⟩ ]
-    zoneGateways := [⟨"web-to-orders", true⟩]
+    zoneGateways := [⟨"web-to-orders", true, some "team-compliance", some 200⟩]
     scenarioThresholds := [⟨"checkout-latency", "ms", .atMost, 150⟩]
     decisionRecords :=
       [ ⟨"d-sync-checkout", .accepted, "Synchronous checkout keeps ordering explicit."⟩ ]
@@ -53,17 +53,17 @@ theorem verifiedArchitecture_strict_no_violations :
 def latencyOnlyVariant : Architecture :=
   { tradeArchitecture with
     assessments :=
-      [ ⟨"s-latency", .pass, "ci-checkout", 1, 50, some 200, some 120⟩
-      , ⟨"s-cost", .fail, "ci-checkout", 1, 50, some 200, some 120⟩
-      , ⟨"s-audit", .fail, "ci-checkout", 1, 50, some 200, some 120⟩ ] }
+      [ ⟨"s-latency", .pass, "ci-checkout", 1, 50, some 200, some 120, some "ms", some "sha256:artifact", some "commit-main", some "ci-checkout", some "sig-main"⟩
+      , ⟨"s-cost", .fail, "ci-checkout", 1, 50, some 200, some 120, some "ms", some "sha256:artifact", some "commit-main", some "ci-checkout", some "sig-main"⟩
+      , ⟨"s-audit", .fail, "ci-checkout", 1, 50, some 200, some 120, some "ms", some "sha256:artifact", some "commit-main", some "ci-checkout", some "sig-main"⟩ ] }
 
 /-- A variant whose derived satisfied goals are exactly `["cost", "audit"]`. -/
 def costAuditVariant : Architecture :=
   { tradeArchitecture with
     assessments :=
-      [ ⟨"s-latency", .fail, "ci-checkout", 1, 50, some 200, some 120⟩
-      , ⟨"s-cost", .pass, "ci-checkout", 1, 50, some 200, some 120⟩
-      , ⟨"s-audit", .pass, "ci-checkout", 1, 50, some 200, some 120⟩ ] }
+      [ ⟨"s-latency", .fail, "ci-checkout", 1, 50, some 200, some 120, some "ms", some "sha256:artifact", some "commit-main", some "ci-checkout", some "sig-main"⟩
+      , ⟨"s-cost", .pass, "ci-checkout", 1, 50, some 200, some 120, some "ms", some "sha256:artifact", some "commit-main", some "ci-checkout", some "sig-main"⟩
+      , ⟨"s-audit", .pass, "ci-checkout", 1, 50, some 200, some 120, some "ms", some "sha256:artifact", some "commit-main", some "ci-checkout", some "sig-main"⟩ ] }
 
 theorem latencyOnly_derived :
     derivedSatisfiedGoals latencyOnlyVariant = ["latency"] := by
@@ -262,7 +262,7 @@ def mixedMeasurementArchitecture : Architecture :=
   { (Architecture.Examples.Quantitative.withThreshold 150) with
     assessments :=
       baseArchitecture.assessments ++
-        [⟨"checkout-latency", .pass, "ci-checkout", 1, 60, some 200, none⟩] }
+        [⟨"checkout-latency", .pass, "ci-checkout", 1, 60, some 200, none, none, some "sha256:artifact", some "commit-main", some "ci-checkout", some "sig-main"⟩] }
 
 theorem mixed_pass_reports_missing_measurement :
     quantitativeIssues mixedMeasurementArchitecture =

@@ -44,9 +44,9 @@ def tradeArchitecture : Architecture where
     , ⟨"ff-cost", "s-cost", .analysis⟩
     , ⟨"ff-audit", "s-audit", .monitor⟩ ]
   assessments :=
-    [ ⟨"s-latency", .pass, "ci-checkout", 1, 50, some 200, some 120⟩
-    , ⟨"s-cost", .pass, "ci-checkout", 1, 50, some 200, some 120⟩
-    , ⟨"s-audit", .pass, "ci-checkout", 1, 50, some 200, some 120⟩ ]
+    [ ⟨"s-latency", .pass, "ci-checkout", 1, 50, some 200, some 120, some "ms", some "sha256:artifact", some "commit-main", some "ci-checkout", some "sig-main"⟩
+    , ⟨"s-cost", .pass, "ci-checkout", 1, 50, some 200, some 120, some "ms", some "sha256:artifact", some "commit-main", some "ci-checkout", some "sig-main"⟩
+    , ⟨"s-audit", .pass, "ci-checkout", 1, 50, some 200, some 120, some "ms", some "sha256:artifact", some "commit-main", some "ci-checkout", some "sig-main"⟩ ]
   decisions := [ ⟨"d-checkout"⟩ ]
   decisionOwners := [ ⟨"d-checkout", "team-orders"⟩ ]
   principals :=

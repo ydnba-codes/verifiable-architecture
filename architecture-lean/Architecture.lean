@@ -18,6 +18,7 @@ import Architecture.Semantics.Runtime
 import Architecture.Semantics.Weighted
 import Architecture.Semantics.Policy
 import Architecture.IO.Json
+import Architecture.IO.Sha256
 import Architecture.Examples.Valid
 import Architecture.Examples.Issues
 import Architecture.Examples.Tradeoffs

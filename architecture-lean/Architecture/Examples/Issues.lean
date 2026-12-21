@@ -30,8 +30,8 @@ theorem sharedDatabase_not_ok : archOk sharedDatabaseArchitecture = false := by
 def contradictoryEvidenceArchitecture : Architecture :=
   { baseArchitecture with
     assessments :=
-      [ ⟨"checkout-latency", .pass, "ci-checkout", 1, 50, some 200, some 120⟩
-      , ⟨"checkout-latency", .fail, "ci-checkout", 1, 60, some 200, some 90⟩ ] }
+      [ ⟨"checkout-latency", .pass, "ci-checkout", 1, 50, some 200, some 120, some "ms", some "sha256:artifact", some "commit-main", some "ci-checkout", some "sig-main"⟩
+      , ⟨"checkout-latency", .fail, "ci-checkout", 1, 60, some 200, some 90, some "ms", some "sha256:artifact", some "commit-main", some "ci-checkout", some "sig-main"⟩ ] }
 
 theorem contradictory_reports_conflict :
     Issue.evidenceConflict "checkout-latency" ∈
@@ -47,7 +47,7 @@ theorem contradictory_reports_violated_goal :
 def misalignedArchitecture : Architecture :=
   { baseArchitecture with
     assessments :=
-      [ ⟨"checkout-latency", .fail, "ci-checkout", 1, 60, some 200, some 90⟩ ] }
+      [ ⟨"checkout-latency", .fail, "ci-checkout", 1, 60, some 200, some 90, some "ms", some "sha256:artifact", some "commit-main", some "ci-checkout", some "sig-main"⟩ ] }
 
 theorem misaligned_reports_violated_goal :
     Issue.goalViolated "checkout-correctness" ∈ diagnosticIssues misalignedArchitecture := by

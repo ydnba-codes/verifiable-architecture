@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "trade-study.schema.json",
-  "title": "Verifiable Architecture v1.0 \u2014 TradeStudy",
+  "$id": "https://raw.githubusercontent.com/ydnba-codes/verifiable-architecture/main/architecture-lean/schema/trade-study.schema.json",
+  "title": "Verifiable Architecture v1.0 — TradeStudy",
   "description": "JSON encoding of a TradeStudy. architecture is required; omitted optional object fields are defaulted. Nested architecture objects inside an existing trade study or variant receive architecture defaults, but required variant optionId/architecture fields must be present.",
   "type": "object",
   "required": [
@@ -9,13 +9,14 @@
   ],
   "properties": {
     "architecture": {
-      "$ref": "architecture.schema.json"
+      "$ref": "https://raw.githubusercontent.com/ydnba-codes/verifiable-architecture/main/architecture-lean/schema/architecture.schema.json"
     },
     "options": {
       "type": "array",
       "items": {
         "$ref": "#/$defs/DesignOption"
-      }
+      },
+      "default": []
     },
     "chosen": {
       "type": [
@@ -27,22 +28,29 @@
       "type": "array",
       "items": {
         "$ref": "#/$defs/GoalWeight"
-      }
+      },
+      "default": []
     },
     "weightedOptions": {
       "type": "array",
       "items": {
         "$ref": "#/$defs/WeightedOption"
-      }
+      },
+      "default": []
     },
     "variants": {
       "type": "array",
       "items": {
         "$ref": "#/$defs/OptionVariant"
-      }
+      },
+      "default": []
+    },
+    "$schema": {
+      "type": "string",
+      "description": "Optional editor schema association URL."
     }
   },
-  "additionalProperties": true,
+  "additionalProperties": false,
   "$defs": {
     "DesignOption": {
       "type": "object",
@@ -60,7 +68,8 @@
             "type": "string"
           }
         }
-      }
+      },
+      "additionalProperties": false
     },
     "GoalWeight": {
       "type": "object",
@@ -76,7 +85,8 @@
           "type": "integer",
           "minimum": 0
         }
-      }
+      },
+      "additionalProperties": false
     },
     "PartialScore": {
       "type": "object",
@@ -97,7 +107,8 @@
           "type": "integer",
           "minimum": 0
         }
-      }
+      },
+      "additionalProperties": false
     },
     "WeightedOption": {
       "type": "object",
@@ -115,7 +126,8 @@
             "$ref": "#/$defs/PartialScore"
           }
         }
-      }
+      },
+      "additionalProperties": false
     },
     "OptionVariant": {
       "type": "object",
@@ -128,9 +140,10 @@
           "type": "string"
         },
         "architecture": {
-          "$ref": "architecture.schema.json"
+          "$ref": "https://raw.githubusercontent.com/ydnba-codes/verifiable-architecture/main/architecture-lean/schema/architecture.schema.json"
         }
-      }
+      },
+      "additionalProperties": false
     }
   }
 }

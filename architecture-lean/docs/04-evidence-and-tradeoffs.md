@@ -3,11 +3,18 @@
 This document specifies provenance-filtered assessments, goal status, diagnostics, alignment, quantitative thresholds, and trade-study analysis. See [The Kernel Axioms](01-axioms.md) and [JSON, CLI, and Policy Profiles](06-json-cli-policy.md) for adjacent layers.
 ## 1. Assessments and provenance
 
-An `Assessment` (`Architecture/Semantics/Evidence.lean`) has fields
-`scenario : Id`, `verdict : Verdict` (`pass`, `fail`, `unknown`), `source : Id`,
-`artifactVersion : Nat`, `recordedAt : Nat`, `expiresAt : Option Nat := none`,
-and `observed : Option Nat := none`. `observed` feeds quantitative thresholds,
-not goal status. Provenance functions in `Evidence.lean` are
+An `Assessment` (`Architecture/Kernel/Syntax.lean`, semantics in
+`Architecture/Semantics/Evidence.lean`) has required fields `scenario : Id`,
+`verdict : Verdict` (`pass`, `fail`, `unknown`), `source : Id`,
+`artifactVersion : Nat`, `recordedAt : Nat`, and optional fields
+`expiresAt : Option Nat := none`, `observed : Option Nat := none`,
+`observedUnit : Option Id := none`, `artifactDigest : Option String := none`,
+`commit : Option String := none`, `issuer : Option String := none`, and
+`signature : Option String := none`. `observed` and `observedUnit` feed
+quantitative thresholds, not goal status. Strict policy additionally requires
+`expiresAt`, `artifactDigest`, `commit`, and `issuer`; those are declared
+metadata checked for presence, not cryptographically verified signatures or
+digests. Provenance functions in `Evidence.lean` are
 `evidenceSourceDeclared`, `assessmentFresh`, `assessmentProvenanceValid`,
 `invalidAssessments`, and `scenarioAssessments`.
 `assessmentFresh A a` requires `a.recordedAt <= A.asOf` and, when
@@ -306,8 +313,11 @@ Subsystem example namespaces (`Architecture.Examples.Modules`, `.Contracts`,
 ## 9. Limits
 
 - **Evidence truth is assumed.** Provenance validation checks declared source,
-  model version, and the time window at `asOf`, not authenticity, signatures,
-  or correspondence to the real system.
+  model version, and the time window at `asOf`, not authenticity or
+  correspondence to the real system. Strict policy requires expiry and
+  `artifactDigest`/`commit`/`issuer` metadata, but the CLI does not verify
+  signatures or recompute artifact digests. The CLI overrides model `asOf` with
+  trusted `--as-of`.
 - **Raw inputs remain raw.** `archOk` excludes validation and policy; use
   `checkArchitecture`, `checkTradeStudy`, or gate reports when validation or
   policy is required. Duplicate option IDs are validation errors; raw
@@ -321,8 +331,9 @@ Subsystem example namespaces (`Architecture.Examples.Modules`, `.Contracts`,
   variants only when supplied; strict policy requires variant coverage and
   option count. Variant architectures are checked descriptions.
 - **Quantitative checks are integer comparisons on recorded observations.**
-  Every provenance-valid pass must be measured and meet the target; there is no
-  unit conversion, tolerance model, or measurement distribution.
+  Every provenance-valid pass must be measured, declare a unit, and meet the
+  target; strict policy requires the observed unit to match the threshold unit.
+  There is no unit conversion, tolerance model, or measurement distribution.
 - **Trade conclusions are relative to the finite explored option set.**
   Infeasible means no explored option achieves the goal; forced trade-off means
   no explored option achieves both. Only the listed entry points and core

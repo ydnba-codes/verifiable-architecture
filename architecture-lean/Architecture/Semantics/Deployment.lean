@@ -74,6 +74,14 @@ def unitsMissingFailureDomain (A : Architecture) : List Id :=
   A.deploymentUnits.filter (fun u =>
     !(A.unitDomains.any (fun d => d.unit == u)))
 
+/-- Production environments with no unit that has a declared failure domain. -/
+def productionEnvironmentIssues (A : Architecture) : List Id :=
+  (A.environments.filter (fun e =>
+    e.kind == .production &&
+      !(A.environmentUnits.any (fun eu =>
+        eu.environment == e.id &&
+          A.unitDomains.any (fun ud => ud.unit == eu.unit))))).map Environment.id
+
 /-- Deployment policy: no replica deficits and no separation violations.
 Environment and failure-domain coverage are exposed separately by
 `unitsMissingEnvironment` and `unitsMissingFailureDomain`. -/

@@ -122,6 +122,11 @@ structure Assessment where
   recordedAt : Nat
   expiresAt : Option Nat := none
   observed : Option Nat := none
+  observedUnit : Option Id := none
+  artifactDigest : Option String := none
+  commit : Option String := none
+  issuer : Option String := none
+  signature : Option String := none
   deriving DecidableEq, Repr, Inhabited, ToJson, FromJson
 
 /-- An architecture decision with an accountable owner. -/
@@ -286,6 +291,8 @@ structure ComponentClearance where
 structure ZoneGateway where
   connector : Id
   approved : Bool
+  approver : Option Id := none
+  expiresAt : Option Nat := none
   deriving DecidableEq, Repr, Inhabited, ToJson, FromJson
 
 inductive Comparison where
@@ -337,6 +344,14 @@ structure Waiver where
   owner : Id
   reason : String
   expiresAt : Nat
+  rule : Option String := none
+  deriving DecidableEq, Repr, Inhabited, ToJson, FromJson
+
+/-- Per-component deployed artifact expectation used by runtime reconciliation. -/
+structure ComponentArtifact where
+  component : Id
+  version : Nat
+  digest : Option String := none
   deriving DecidableEq, Repr, Inhabited, ToJson, FromJson
 
 /-- A runtime observation used for model-to-runtime reconciliation. -/
@@ -344,6 +359,10 @@ structure RuntimeObservation where
   component : Id
   unit : Id
   artifactVersion : Nat
+  environment : Option Id := none
+  collectedAt : Option Nat := none
+  source : Option Id := none
+  digest : Option String := none
   deriving DecidableEq, Repr, Inhabited, ToJson, FromJson
 
 /-- A finite architecture description: the relational carrier of the kernel theory,
@@ -360,6 +379,7 @@ structure Architecture where
   reads : List ReadAccess := []
   deploymentUnits : List Id := []
   placements : List Placement := []
+  componentArtifacts : List ComponentArtifact := []
   goals : List Goal := []
   goalOwners : List OwnerOf := []
   scenarios : List Scenario := []

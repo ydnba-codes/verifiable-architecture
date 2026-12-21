@@ -23,11 +23,13 @@ def thresholdMet (t : ScenarioThreshold) (value : Nat) : Bool :=
 inductive ThresholdIssue where
   | missingObservation (scenario : Id)
   | missingMeasuredValue (scenario : Id)
+  | missingMeasuredUnit (scenario : Id) (unit : Id)
+  | unitMismatch (scenario : Id) (expected : Id) (actual : Id)
   | thresholdViolation (scenario : Id) (observed : Nat)
   deriving DecidableEq, Repr, Inhabited, ToJson, FromJson
 
 /-- Check all scenario thresholds in declaration order against provenance-valid
-passing evidence. -/
+passing evidence. Observed units must match the declared threshold unit. -/
 def quantitativeIssues (A : Architecture) : List ThresholdIssue :=
   A.scenarioThresholds.flatMap (fun t =>
     let passes :=
@@ -35,12 +37,18 @@ def quantitativeIssues (A : Architecture) : List ThresholdIssue :=
     if passes.isEmpty then
       [.missingObservation t.scenario]
     else
-      passes.filterMap (fun a =>
-        match a.observed with
-        | none => some (.missingMeasuredValue t.scenario)
-        | some v =>
-            if thresholdMet t v then none
-            else some (.thresholdViolation t.scenario v)))
+      passes.flatMap (fun a =>
+        match a.observed, a.observedUnit with
+        | none, _ => [.missingMeasuredValue t.scenario]
+        | some _, none => [.missingMeasuredUnit t.scenario t.unit]
+        | some _, some u =>
+            if u != t.unit then [.unitMismatch t.scenario t.unit u]
+            else
+              match a.observed with
+              | none => [.missingMeasuredValue t.scenario]
+              | some v =>
+                  if thresholdMet t v then []
+                  else [.thresholdViolation t.scenario v]))
 
 /-- Every declared scenario threshold is backed by a passing measurement that
 meets its target. -/
@@ -80,7 +88,8 @@ def noObservedValue : Architecture :=
         , artifactVersion := 1
         , recordedAt := 50
         , expiresAt := some 200
-        , observed := none } ] }
+        , observed := none
+        , observedUnit := some "ms" } ] }
 
 theorem missing_measured_value :
     quantitativeIssues noObservedValue =
@@ -115,7 +124,8 @@ def failingAssessment : Architecture :=
         , artifactVersion := 1
         , recordedAt := 50
         , expiresAt := some 200
-        , observed := some 120 } ] }
+        , observed := some 120
+        , observedUnit := some "ms" } ] }
 
 theorem failing_is_unobserved :
     quantitativeIssues failingAssessment =

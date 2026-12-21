@@ -48,10 +48,14 @@ It checks:
    - dangling references (`danglingProblems`),
    - invalid local constraints (`invalidConstraint`).
 4. If the field is optional metadata, expose checks in a domain module and add a `PolicyProfile` flag in `Policy.lean`. Default the flag to `false` unless it belongs in an explicit preset.
-5. Update `schema/architecture.schema.json` and `schema/README.md` if the JSON shape changes. Required fields must match fields without defaults.
-6. Add a fixture under `examples/` and reference it in `scripts/verify.sh` if behavior is visible to CLI/JSON users.
-7. Add `decide`-tested examples (accept and reject cases) in `Architecture/Examples/` or the owning module.
-8. Update `docs/` (`01-axioms.md` if the carrier changes, `05-coverage.md` if coverage changes, `07-api-reference.md` for new symbols).
+5. Update `Architecture/IO/Json.lean`:
+   - add the field to the relevant strict key validator when it creates a new object shape;
+   - add a JSON template to `normalizeArchitectureFields` / default merging if the field is optional;
+   - update parse/encode functions if the root shape changes.
+6. Update the closed schemas under `schema/` (including report schemas if a report field changes) and `schema/README.md`. Required fields must match fields without defaults.
+7. Add a fixture under `examples/` and exercise it in `scripts/verify.sh` or `scripts/check_schemas.py`.
+8. Add `decide`-tested examples (accept and reject cases) in `Architecture/Examples/` or the owning module.
+9. Update `docs/` (`01-axioms.md` if the carrier changes, `05-coverage.md` if coverage changes, `06-json-cli-policy.md` for CLI/JSON/policy changes, `07-api-reference.md` for new symbols).
 
 ## 4. Adding a decidable check or analysis
 
@@ -173,9 +177,10 @@ Then, depending on purpose:
 - put `budgets : List Budget := []` in `Architecture`,
 - validate that each `budget.scenario` is declared and assigned once,
 - add a `requireBudgets` policy flag if opt-in,
-- add a schema property and fixture if JSON-visible,
+- add the field to the strict key validator and closed schema if JSON-visible,
+- add a fixture and a `scripts/check_schemas.py` assertion if CLI-visible,
 - add positive/negative example theorems,
-- run the extension checker and full verification.
+- run the extension checker, schema checker, and full verification.
 
 Do not add an unchecked Lean `axiom` to assert a budget fact. Keep measured inputs as data (`Assessment.observed`, thresholds, observations) and keep the checker decidable.
 
@@ -188,7 +193,8 @@ cd architecture-lean
 export PATH="$HOME/.elan/bin:$PATH"
 
 python3 scripts/check_extension.py .
-lake build
+python3 scripts/check_schemas.py
+lake build architecture-check
 ./scripts/verify.sh
 ```
 
@@ -199,7 +205,7 @@ make extension-check
 make verify
 ```
 
-Expected result: extension invariants pass, no forbidden shortcuts, build succeeds without sorry warnings, documentation links resolve, the axiom audit guard confirms every audited declaration uses only `[propext, Classical.choice, Quot.sound]`, and demo/CLI fixtures pass.
+Expected result: extension invariants pass, no forbidden shortcuts, build succeeds without sorry warnings, documentation links resolve, the axiom audit guard confirms every audited declaration uses only `[propext, Classical.choice, Quot.sound]`, independent schema/CLI contract tests pass, and CLI smoke tests pass.
 
 ## 8. Definition of done
 
@@ -207,7 +213,8 @@ Expected result: extension invariants pass, no forbidden shortcuts, build succee
 - [ ] Kernel axiom additions have a consistency witness, a diagonal independence witness, `independent_<name>`, updated `kernel_independent`, updated `AxiomAudit`, and updated axiom/witness docs.
 - [ ] New checks are decidable, tested with accept and reject examples, and have a reflection theorem or an explicit soundness/completeness note.
 - [ ] New policy checks have a default-off flag, a `PolicyViolation`, preset decision, and gate tests.
-- [ ] JSON-visible changes update schemas, fixtures, `verify.sh`, and docs.
+- [ ] JSON-visible changes update strict validators, default templates, closed schemas, report schemas if needed, fixtures, `check_schemas.py`/`verify.sh`, and docs.
+- [ ] New optional Assessment/Waiver/ZoneGateway/RuntimeObservation fields are added to the corresponding JSON default templates; CLI/report changes update `architecture-report`/`trade-report`/`reconcile-report`/`error` schemas.
 - [ ] Every new module is imported from `Architecture.lean`.
 - [ ] `python3 scripts/check_extension.py .` and `./scripts/verify.sh` pass.
 - [ ] Documentation states both what is checked and what remains external or unproved.

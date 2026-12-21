@@ -1,4 +1,18 @@
 [
-  {"component": "web", "unit": "missing-unit", "artifactVersion": 1},
-  {"component": "orders", "unit": "prod-cluster", "artifactVersion": 2}
+  {
+    "component": "web",
+    "unit": "missing-unit",
+    "artifactVersion": 1,
+    "collectedAt": 95,
+    "source": "prod-collector",
+    "digest": "sha256:web-v1"
+  },
+  {
+    "component": "orders",
+    "unit": "prod-cluster",
+    "artifactVersion": 2,
+    "collectedAt": 95,
+    "source": "prod-collector",
+    "digest": "sha256:orders-v2"
+  }
 ]

@@ -73,14 +73,38 @@ def connectorIsCrossZone (A : Architecture) (k : Connector) : Bool :=
       | _, _ => false
   | _, _ => false
 
-/-- True when connector `connector` has an approved zone gateway. -/
+/-- True when connector `connector` has an approved, unexpired gateway with a
+declared principal as approver. -/
 def gatewayApproved (A : Architecture) (connector : Id) : Bool :=
-  A.zoneGateways.any (fun g => g.connector == connector && g.approved)
+  A.zoneGateways.any (fun g =>
+    g.connector == connector && g.approved &&
+      match g.approver, g.expiresAt with
+      | some approver, some expiry =>
+          A.principals.any (fun p => p.id == approver) && A.asOf <= expiry
+      | _, _ => false)
 
-/-- IDs of cross-zone connectors lacking an approved zone gateway. -/
+/-- Trust level of the zone assigned to component `c`, if declared. -/
+def trustLevelOfComponent (A : Architecture) (c : Id) : Option Nat :=
+  match zoneOfComponent A c with
+  | none => none
+  | some z => (A.trustZones.find? (fun t => t.id == z)).map TrustZone.trustLevel
+
+/-- A cross-zone connector may not move from a higher-trust zone to a
+lower-trust zone, even with an otherwise approved gateway. -/
+def connectorTrustDowngrade (A : Architecture) (k : Connector) : Bool :=
+  match connectorClientComponent A k, connectorServerComponent A k with
+  | some client, some server =>
+      match trustLevelOfComponent A client, trustLevelOfComponent A server with
+      | some clientTrust, some serverTrust => clientTrust > serverTrust
+      | _, _ => false
+  | _, _ => false
+
+/-- IDs of cross-zone connectors lacking an approved gateway or moving from a
+higher-trust zone to a lower-trust zone. -/
 def unauthorizedCrossZoneConnectors (A : Architecture) : List Id :=
   (A.connectors.filter (fun k =>
-    connectorIsCrossZone A k && !gatewayApproved A k.id)).map Connector.id
+    connectorIsCrossZone A k &&
+      (!gatewayApproved A k.id || connectorTrustDowngrade A k))).map Connector.id
 
 /-- Security policy: no data-access violations and no unauthorized cross-zone
 connectors. -/
@@ -107,7 +131,7 @@ def compliantSecurityArchitecture : Architecture :=
     componentZones :=
       [ ⟨"web", "edge"⟩
       , ⟨"orders", "core"⟩ ]
-    zoneGateways := [⟨"web-to-orders", true⟩]
+    zoneGateways := [⟨"web-to-orders", true, some "team-compliance", some 200⟩]
     dataClassifications := [⟨"orders.db", .confidentialData⟩]
     componentClearances :=
       [ ⟨"web", .publicData⟩
@@ -152,7 +176,7 @@ theorem ungated_securityPolicyOk_false :
 /-- Variant: the zone gateway for the cross-zone connector is not approved. -/
 def unapprovedGatewayArchitecture : Architecture :=
   { compliantSecurityArchitecture with
-    zoneGateways := [⟨"web-to-orders", false⟩] }
+    zoneGateways := [⟨"web-to-orders", false, some "team-compliance", some 200⟩] }
 
 theorem unapprovedGateway_unauthorized_eq :
     unauthorizedCrossZoneConnectors unapprovedGatewayArchitecture =

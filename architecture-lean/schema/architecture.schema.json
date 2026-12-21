@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "architecture.schema.json",
-  "title": "Verifiable Architecture v1.0 \u2014 Architecture",
+  "$id": "https://raw.githubusercontent.com/ydnba-codes/verifiable-architecture/main/architecture-lean/schema/architecture.schema.json",
+  "title": "Verifiable Architecture v1.0 — Architecture",
   "description": "JSON encoding of the Architecture model. Top-level fields with defaults may be omitted and are filled by the CLI before decoding. Only optional fields of Assessment (expiresAt, observed) and LifecycleRecord (replacedBy) are templated; required fields must be present.",
   "type": "object",
   "properties": {
@@ -9,7 +9,8 @@
       "type": "array",
       "items": {
         "type": "string"
-      }
+      },
+      "default": []
     },
     "componentOwners": {
       "type": "array",
@@ -26,8 +27,10 @@
           "owner": {
             "type": "string"
           }
-        }
-      }
+        },
+        "additionalProperties": false
+      },
+      "default": []
     },
     "ports": {
       "type": "array",
@@ -51,8 +54,10 @@
               "required"
             ]
           }
-        }
-      }
+        },
+        "additionalProperties": false
+      },
+      "default": []
     },
     "connectors": {
       "type": "array",
@@ -80,8 +85,10 @@
               "async"
             ]
           }
-        }
-      }
+        },
+        "additionalProperties": false
+      },
+      "default": []
     },
     "stores": {
       "type": "array",
@@ -94,8 +101,10 @@
           "id": {
             "type": "string"
           }
-        }
-      }
+        },
+        "additionalProperties": false
+      },
+      "default": []
     },
     "storeOwners": {
       "type": "array",
@@ -112,8 +121,10 @@
           "owner": {
             "type": "string"
           }
-        }
-      }
+        },
+        "additionalProperties": false
+      },
+      "default": []
     },
     "writes": {
       "type": "array",
@@ -130,8 +141,10 @@
           "store": {
             "type": "string"
           }
-        }
-      }
+        },
+        "additionalProperties": false
+      },
+      "default": []
     },
     "reads": {
       "type": "array",
@@ -148,14 +161,17 @@
           "store": {
             "type": "string"
           }
-        }
-      }
+        },
+        "additionalProperties": false
+      },
+      "default": []
     },
     "deploymentUnits": {
       "type": "array",
       "items": {
         "type": "string"
-      }
+      },
+      "default": []
     },
     "placements": {
       "type": "array",
@@ -172,8 +188,10 @@
           "unit": {
             "type": "string"
           }
-        }
-      }
+        },
+        "additionalProperties": false
+      },
+      "default": []
     },
     "goals": {
       "type": "array",
@@ -194,8 +212,10 @@
               "optional"
             ]
           }
-        }
-      }
+        },
+        "additionalProperties": false
+      },
+      "default": []
     },
     "goalOwners": {
       "type": "array",
@@ -212,8 +232,10 @@
           "owner": {
             "type": "string"
           }
-        }
-      }
+        },
+        "additionalProperties": false
+      },
+      "default": []
     },
     "scenarios": {
       "type": "array",
@@ -230,8 +252,10 @@
           "goal": {
             "type": "string"
           }
-        }
-      }
+        },
+        "additionalProperties": false
+      },
+      "default": []
     },
     "fitnessFunctions": {
       "type": "array",
@@ -258,19 +282,21 @@
               "analysis"
             ]
           }
-        }
-      }
+        },
+        "additionalProperties": false
+      },
+      "default": []
     },
     "assessments": {
       "type": "array",
       "items": {
         "type": "object",
         "required": [
-          "scenario",
-          "verdict",
-          "source",
           "artifactVersion",
-          "recordedAt"
+          "recordedAt",
+          "scenario",
+          "source",
+          "verdict"
         ],
         "properties": {
           "scenario": {
@@ -307,9 +333,41 @@
               "null"
             ],
             "minimum": 0
+          },
+          "observedUnit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "artifactDigest": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "commit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "issuer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "signature": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
-        }
-      }
+        },
+        "additionalProperties": false
+      },
+      "default": []
     },
     "decisions": {
       "type": "array",
@@ -322,8 +380,10 @@
           "id": {
             "type": "string"
           }
-        }
-      }
+        },
+        "additionalProperties": false
+      },
+      "default": []
     },
     "decisionOwners": {
       "type": "array",
@@ -340,8 +400,10 @@
           "owner": {
             "type": "string"
           }
-        }
-      }
+        },
+        "additionalProperties": false
+      },
+      "default": []
     },
     "principals": {
       "type": "array",
@@ -363,8 +425,10 @@
               "external"
             ]
           }
-        }
-      }
+        },
+        "additionalProperties": false
+      },
+      "default": []
     },
     "modules": {
       "type": "array",
@@ -377,8 +441,10 @@
           "id": {
             "type": "string"
           }
-        }
-      }
+        },
+        "additionalProperties": false
+      },
+      "default": []
     },
     "moduleDependencies": {
       "type": "array",
@@ -395,8 +461,10 @@
           "target": {
             "type": "string"
           }
-        }
-      }
+        },
+        "additionalProperties": false
+      },
+      "default": []
     },
     "layers": {
       "type": "array",
@@ -414,8 +482,10 @@
             "type": "integer",
             "minimum": 0
           }
-        }
-      }
+        },
+        "additionalProperties": false
+      },
+      "default": []
     },
     "moduleLayers": {
       "type": "array",
@@ -432,8 +502,10 @@
           "layer": {
             "type": "string"
           }
-        }
-      }
+        },
+        "additionalProperties": false
+      },
+      "default": []
     },
     "portContracts": {
       "type": "array",
@@ -460,8 +532,10 @@
             "type": "integer",
             "minimum": 0
           }
-        }
-      }
+        },
+        "additionalProperties": false
+      },
+      "default": []
     },
     "environments": {
       "type": "array",
@@ -482,8 +556,10 @@
               "production"
             ]
           }
-        }
-      }
+        },
+        "additionalProperties": false
+      },
+      "default": []
     },
     "environmentUnits": {
       "type": "array",
@@ -500,8 +576,10 @@
           "environment": {
             "type": "string"
           }
-        }
-      }
+        },
+        "additionalProperties": false
+      },
+      "default": []
     },
     "failureDomains": {
       "type": "array",
@@ -523,8 +601,10 @@
               "cluster"
             ]
           }
-        }
-      }
+        },
+        "additionalProperties": false
+      },
+      "default": []
     },
     "unitDomains": {
       "type": "array",
@@ -541,8 +621,10 @@
           "domain": {
             "type": "string"
           }
-        }
-      }
+        },
+        "additionalProperties": false
+      },
+      "default": []
     },
     "replicaPolicies": {
       "type": "array",
@@ -560,8 +642,10 @@
             "type": "integer",
             "minimum": 0
           }
-        }
-      }
+        },
+        "additionalProperties": false
+      },
+      "default": []
     },
     "separationRequirements": {
       "type": "array",
@@ -585,8 +669,10 @@
               "differentDomains"
             ]
           }
-        }
-      }
+        },
+        "additionalProperties": false
+      },
+      "default": []
     },
     "trustZones": {
       "type": "array",
@@ -604,8 +690,10 @@
             "type": "integer",
             "minimum": 0
           }
-        }
-      }
+        },
+        "additionalProperties": false
+      },
+      "default": []
     },
     "componentZones": {
       "type": "array",
@@ -622,8 +710,10 @@
           "zone": {
             "type": "string"
           }
-        }
-      }
+        },
+        "additionalProperties": false
+      },
+      "default": []
     },
     "dataClassifications": {
       "type": "array",
@@ -645,8 +735,10 @@
               "restrictedData"
             ]
           }
-        }
-      }
+        },
+        "additionalProperties": false
+      },
+      "default": []
     },
     "componentClearances": {
       "type": "array",
@@ -668,16 +760,18 @@
               "restrictedData"
             ]
           }
-        }
-      }
+        },
+        "additionalProperties": false
+      },
+      "default": []
     },
     "zoneGateways": {
       "type": "array",
       "items": {
         "type": "object",
         "required": [
-          "connector",
-          "approved"
+          "approved",
+          "connector"
         ],
         "properties": {
           "connector": {
@@ -685,9 +779,24 @@
           },
           "approved": {
             "type": "boolean"
+          },
+          "approver": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expiresAt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
           }
-        }
-      }
+        },
+        "additionalProperties": false
+      },
+      "default": []
     },
     "scenarioThresholds": {
       "type": "array",
@@ -717,8 +826,10 @@
             "type": "integer",
             "minimum": 0
           }
-        }
-      }
+        },
+        "additionalProperties": false
+      },
+      "default": []
     },
     "evidenceSources": {
       "type": "array",
@@ -742,16 +853,20 @@
               "manual"
             ]
           }
-        }
-      }
+        },
+        "additionalProperties": false
+      },
+      "default": []
     },
     "modelVersion": {
       "type": "integer",
-      "minimum": 0
+      "minimum": 0,
+      "default": 0
     },
     "asOf": {
       "type": "integer",
-      "minimum": 0
+      "minimum": 0,
+      "default": 0
     },
     "decisionRecords": {
       "type": "array",
@@ -777,8 +892,10 @@
           "rationale": {
             "type": "string"
           }
-        }
-      }
+        },
+        "additionalProperties": false
+      },
+      "default": []
     },
     "decisionLinks": {
       "type": "array",
@@ -805,8 +922,10 @@
               "scenario"
             ]
           }
-        }
-      }
+        },
+        "additionalProperties": false
+      },
+      "default": []
     },
     "lifecycle": {
       "type": "array",
@@ -839,8 +958,10 @@
               "null"
             ]
           }
-        }
-      }
+        },
+        "additionalProperties": false
+      },
+      "default": []
     },
     "migrations": {
       "type": "array",
@@ -870,19 +991,21 @@
               "rolledBack"
             ]
           }
-        }
-      }
+        },
+        "additionalProperties": false
+      },
+      "default": []
     },
     "waivers": {
       "type": "array",
       "items": {
         "type": "object",
         "required": [
+          "expiresAt",
           "id",
-          "subject",
           "owner",
           "reason",
-          "expiresAt"
+          "subject"
         ],
         "properties": {
           "id": {
@@ -900,12 +1023,52 @@
           "expiresAt": {
             "type": "integer",
             "minimum": 0
+          },
+          "rule": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "default": []
+    },
+    "$schema": {
+      "type": "string",
+      "description": "Optional editor schema association URL."
+    },
+    "componentArtifacts": {
+      "type": "array",
+      "default": [],
+      "description": "Per-component deployed version and optional digest used by runtime reconciliation.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "component",
+          "version"
+        ],
+        "properties": {
+          "component": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "digest": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       }
     }
   },
-  "additionalProperties": true,
+  "additionalProperties": false,
   "$defs": {
     "OwnerOf": {
       "type": "object",
@@ -920,7 +1083,8 @@
         "owner": {
           "type": "string"
         }
-      }
+      },
+      "additionalProperties": false
     },
     "Port": {
       "type": "object",
@@ -942,7 +1106,8 @@
             "required"
           ]
         }
-      }
+      },
+      "additionalProperties": false
     },
     "Connector": {
       "type": "object",
@@ -968,7 +1133,8 @@
             "async"
           ]
         }
-      }
+      },
+      "additionalProperties": false
     },
     "DataStore": {
       "type": "object",
@@ -979,7 +1145,8 @@
         "id": {
           "type": "string"
         }
-      }
+      },
+      "additionalProperties": false
     },
     "WriteAccess": {
       "type": "object",
@@ -994,7 +1161,8 @@
         "store": {
           "type": "string"
         }
-      }
+      },
+      "additionalProperties": false
     },
     "ReadAccess": {
       "type": "object",
@@ -1009,7 +1177,8 @@
         "store": {
           "type": "string"
         }
-      }
+      },
+      "additionalProperties": false
     },
     "Placement": {
       "type": "object",
@@ -1024,7 +1193,8 @@
         "unit": {
           "type": "string"
         }
-      }
+      },
+      "additionalProperties": false
     },
     "Goal": {
       "type": "object",
@@ -1043,7 +1213,8 @@
             "optional"
           ]
         }
-      }
+      },
+      "additionalProperties": false
     },
     "Scenario": {
       "type": "object",
@@ -1058,7 +1229,8 @@
         "goal": {
           "type": "string"
         }
-      }
+      },
+      "additionalProperties": false
     },
     "FitnessFunction": {
       "type": "object",
@@ -1083,16 +1255,17 @@
             "analysis"
           ]
         }
-      }
+      },
+      "additionalProperties": false
     },
     "Assessment": {
       "type": "object",
       "required": [
-        "scenario",
-        "verdict",
-        "source",
         "artifactVersion",
-        "recordedAt"
+        "recordedAt",
+        "scenario",
+        "source",
+        "verdict"
       ],
       "properties": {
         "scenario": {
@@ -1129,8 +1302,39 @@
             "null"
           ],
           "minimum": 0
+        },
+        "observedUnit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "artifactDigest": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "commit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "issuer": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "signature": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
-      }
+      },
+      "additionalProperties": false
     },
     "Decision": {
       "type": "object",
@@ -1141,7 +1345,8 @@
         "id": {
           "type": "string"
         }
-      }
+      },
+      "additionalProperties": false
     },
     "Principal": {
       "type": "object",
@@ -1161,7 +1366,8 @@
             "external"
           ]
         }
-      }
+      },
+      "additionalProperties": false
     },
     "Module": {
       "type": "object",
@@ -1172,7 +1378,8 @@
         "id": {
           "type": "string"
         }
-      }
+      },
+      "additionalProperties": false
     },
     "ModuleDependency": {
       "type": "object",
@@ -1187,7 +1394,8 @@
         "target": {
           "type": "string"
         }
-      }
+      },
+      "additionalProperties": false
     },
     "Layer": {
       "type": "object",
@@ -1203,7 +1411,8 @@
           "type": "integer",
           "minimum": 0
         }
-      }
+      },
+      "additionalProperties": false
     },
     "ModuleLayer": {
       "type": "object",
@@ -1218,7 +1427,8 @@
         "layer": {
           "type": "string"
         }
-      }
+      },
+      "additionalProperties": false
     },
     "PortContract": {
       "type": "object",
@@ -1243,7 +1453,8 @@
           "type": "integer",
           "minimum": 0
         }
-      }
+      },
+      "additionalProperties": false
     },
     "Environment": {
       "type": "object",
@@ -1262,7 +1473,8 @@
             "production"
           ]
         }
-      }
+      },
+      "additionalProperties": false
     },
     "EnvironmentUnit": {
       "type": "object",
@@ -1277,7 +1489,8 @@
         "environment": {
           "type": "string"
         }
-      }
+      },
+      "additionalProperties": false
     },
     "FailureDomain": {
       "type": "object",
@@ -1297,7 +1510,8 @@
             "cluster"
           ]
         }
-      }
+      },
+      "additionalProperties": false
     },
     "UnitDomain": {
       "type": "object",
@@ -1312,7 +1526,8 @@
         "domain": {
           "type": "string"
         }
-      }
+      },
+      "additionalProperties": false
     },
     "ComponentReplicaPolicy": {
       "type": "object",
@@ -1328,7 +1543,8 @@
           "type": "integer",
           "minimum": 0
         }
-      }
+      },
+      "additionalProperties": false
     },
     "SeparationRequirement": {
       "type": "object",
@@ -1350,7 +1566,8 @@
             "differentDomains"
           ]
         }
-      }
+      },
+      "additionalProperties": false
     },
     "TrustZone": {
       "type": "object",
@@ -1366,7 +1583,8 @@
           "type": "integer",
           "minimum": 0
         }
-      }
+      },
+      "additionalProperties": false
     },
     "ComponentZone": {
       "type": "object",
@@ -1381,7 +1599,8 @@
         "zone": {
           "type": "string"
         }
-      }
+      },
+      "additionalProperties": false
     },
     "StoreClassification": {
       "type": "object",
@@ -1401,7 +1620,8 @@
             "restrictedData"
           ]
         }
-      }
+      },
+      "additionalProperties": false
     },
     "ComponentClearance": {
       "type": "object",
@@ -1421,13 +1641,14 @@
             "restrictedData"
           ]
         }
-      }
+      },
+      "additionalProperties": false
     },
     "ZoneGateway": {
       "type": "object",
       "required": [
-        "connector",
-        "approved"
+        "approved",
+        "connector"
       ],
       "properties": {
         "connector": {
@@ -1435,8 +1656,22 @@
         },
         "approved": {
           "type": "boolean"
+        },
+        "approver": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "expiresAt": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
         }
-      }
+      },
+      "additionalProperties": false
     },
     "ScenarioThreshold": {
       "type": "object",
@@ -1464,7 +1699,8 @@
           "type": "integer",
           "minimum": 0
         }
-      }
+      },
+      "additionalProperties": false
     },
     "EvidenceSource": {
       "type": "object",
@@ -1486,7 +1722,8 @@
             "manual"
           ]
         }
-      }
+      },
+      "additionalProperties": false
     },
     "DecisionRecord": {
       "type": "object",
@@ -1510,7 +1747,8 @@
         "rationale": {
           "type": "string"
         }
-      }
+      },
+      "additionalProperties": false
     },
     "DecisionLink": {
       "type": "object",
@@ -1535,7 +1773,8 @@
             "scenario"
           ]
         }
-      }
+      },
+      "additionalProperties": false
     },
     "LifecycleRecord": {
       "type": "object",
@@ -1566,7 +1805,8 @@
             "null"
           ]
         }
-      }
+      },
+      "additionalProperties": false
     },
     "Migration": {
       "type": "object",
@@ -1594,16 +1834,17 @@
             "rolledBack"
           ]
         }
-      }
+      },
+      "additionalProperties": false
     },
     "Waiver": {
       "type": "object",
       "required": [
+        "expiresAt",
         "id",
-        "subject",
         "owner",
         "reason",
-        "expiresAt"
+        "subject"
       ],
       "properties": {
         "id": {
@@ -1621,15 +1862,22 @@
         "expiresAt": {
           "type": "integer",
           "minimum": 0
+        },
+        "rule": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
-      }
+      },
+      "additionalProperties": false
     },
     "RuntimeObservation": {
       "type": "object",
       "required": [
+        "artifactVersion",
         "component",
-        "unit",
-        "artifactVersion"
+        "unit"
       ],
       "properties": {
         "component": {
@@ -1641,6 +1889,55 @@
         "artifactVersion": {
           "type": "integer",
           "minimum": 0
+        },
+        "environment": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "collectedAt": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "source": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "digest": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "ComponentArtifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "component",
+        "version"
+      ],
+      "properties": {
+        "component": {
+          "type": "string"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "digest": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       }
     }

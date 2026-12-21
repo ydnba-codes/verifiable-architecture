@@ -384,14 +384,42 @@ inductive RuntimeIssue
   | unknownUnit (unit : Id)
   | unplacedObservation (component : Id) (unit : Id)
   | versionMismatch (component : Id) (expected : Nat) (actual : Nat)
+  | digestMismatch (component : Id) (expected actual : String)
+  | environmentMismatch (component : Id) (unit : Id) (expected actual : Id)
+  | missingPlacement (component : Id) (unit : Id)
   | missingComponent (component : Id)
-def runtimeIssues (A : Architecture)
-    (observations : List RuntimeObservation) : List RuntimeIssue
+  | duplicateObservation (component : Id) (unit : Id)
+  | conflictingObservation (component : Id) (unit : Id)
+  | missingObservationSource (component : Id) (unit : Id)
+  | missingObservationTimestamp (component : Id) (unit : Id)
+  | futureObservation (component : Id) (unit : Id) (collectedAt : Nat)
+  | staleObservation (component : Id) (unit : Id) (age maxAge : Nat)
+def expectedArtifactVersion (A : Architecture) (component : Id) : Nat
+def expectedArtifactDigest (A : Architecture) (component : Id) : Option String
+def runtimeIssuesFor (A : Architecture) (now maxAge : Nat)
+    (requireProvenance : Bool) (observations : List RuntimeObservation) :
+    List RuntimeIssue
+def runtimeIssues (A : Architecture) (observations : List RuntimeObservation) :
+    List RuntimeIssue
+structure RuntimeReconciliationReport where
+  profile : PolicyProfile
+  architectureValid : Bool
+  gateAccepted : Bool
+  policyViolations : List PolicyViolation
+  issues : List RuntimeIssue
+  clean : Bool
+def runtimeReconciliationReportWith (P : PolicyProfile) (now maxAge : Nat)
+    (requireProvenance : Bool) (A : Architecture)
+    (observations : List RuntimeObservation) : RuntimeReconciliationReport
+def runtimeReconciliationReport (P : PolicyProfile) (A : Architecture)
+    (observations : List RuntimeObservation) : RuntimeReconciliationReport
 ```
-Example namespace `Architecture.Examples.Runtime`: `stagedArchitecture` and
-theorems `runtime_clean`, `runtime_unknown_component`, `runtime_unknown_unit`,
+`clean` requires both policy-gate acceptance and no runtime issues. Example
+namespace `Architecture.Examples.Runtime`: `stagedArchitecture` and theorems
+`runtime_clean`, `runtime_unknown_component`, `runtime_unknown_unit`,
 `runtime_unplaced_observation`, `runtime_version_mismatch`,
-`runtime_missing_component`, and `runtime_issue_ordering`.
+`runtime_missing_component`, `runtime_issue_ordering`, and
+`runtime_stale_observation_reported`.
 ### `Architecture/Semantics/Weighted.lean`
 Definitions: `goalWeightFor`, `weightedOptionFor`, `partialScoreFor`,
 `utilityLower`, `utilityUpper`, `robustlyDominates` (`better != worse &&
@@ -427,6 +455,7 @@ structure CoverageShortfall where metric : CoverageMetric; required actual : Nat
 `rejectRetiredInUse := true`, `rejectDeprecatedWithoutReplacement := false`,
 `rejectIncompleteMigrations := false`, `requireOptionVariants := false`,
 `requireModuleCoverage := false`, `requireLifecycleCoverage := false`,
+`requireEvidenceExpiry := false`, `requireEvidenceBinding := false`,
 `minComponents := 0`, `minGoals := 0`, `minScenarios := 0`,
 `minDecisions := 0`, `minTradeOptions := 0`. Presets:
 `PolicyProfile.minimal`, `PolicyProfile.standard`, `PolicyProfile.strict`
@@ -449,39 +478,54 @@ inductive PolicyViolation
   | separationViolation (requirement : SeparationRequirement)
   | unitMissingEnvironment (unit : Id)
   | unitMissingFailureDomain (unit : Id)
+  | productionEnvironmentWithoutFailureDomain (environment : Id)
   | dataAccessViolation (violation : DataAccessViolation)
   | unauthorizedCrossZone (connector : Id)
   | thresholdIssue (issue : ThresholdIssue)
   | selfConnector (connector : Id)
   | coverageShortfall (shortfall : CoverageShortfall)
+  | evidenceWithoutExpiry (assessment : Assessment)
+  | unboundEvidence (assessment : Assessment)
 ```
 Definitions: `coverageCheck`, `architectureCoverageViolations`,
-`policyViolations`, `problemListOk`, `variantCoverageProblems`,
+`policyViolationRule`, `policyViolationSubjects`, `waiverApplies`,
+`rawPolicyViolations`, `policyViolations` (active waivers filtered),
+`waivedPolicyViolations`, `problemListOk`, `variantCoverageProblems`,
 `optionCoverageProblems`, `tradeStudyPolicyProblems`, `gateReport`, and
 `tradeStudyGateReport`. `ArchitectureGateReport` fields: `profile`,
 `architectureValid`, `kernelOk`, `aligned`, `archOk`, `validationProblems`,
-`diagnosticIssues`, `invalidAssessments`, `policyViolations`, `accepted`.
-`TradeStudyGateReport` fields: `profile`, `problems`, `wellFormed`, `report`,
-`weightedFrontier`, `weightedChosenDominatedBy`, `accepted`. Theorems:
+`diagnosticIssues`, `invalidAssessments`, `policyViolations`,
+`waivedPolicyViolations`, `accepted`. `TradeStudyGateReport` fields: `profile`,
+`problems`, `wellFormed`, `report`, `weightedFrontier`,
+`weightedChosenDominatedBy`, `accepted`. Theorems:
 `problemListOk_eq_true_iff` (`problemListOk xs = true ↔ xs = []`),
 `gateReport_accepted_iff` (accepted iff valid, `archOk`, and no policy
 violations), `variantCoverageProblems_nil_iff` (empty under variant coverage
 precisely when enabled profiles need no missing variants), and
 `tradeStudyGateReport_accepted_iff` (accepted iff base and policy problems are
 empty).
-## 4. `Architecture/IO/Json.lean`
+## 4. `Architecture/IO/Json.lean` and `Architecture/IO/Sha256.lean`
 
-Namespace `Architecture.IO`. Definitions: `mergeJsonFuel`,
-`defaultAssessmentJson`, `defaultLifecycleJson`, `applyArrayTemplate`,
+Namespace `Architecture.IO`. `Json.lean` definitions: `mergeJsonFuel`,
+`defaultAssessmentJson`, `defaultLifecycleJson`, `defaultWaiverJson`,
+`defaultGatewayJson`, `defaultObservationJson`, `applyArrayTemplate`,
 `normalizeArchitectureFields`, `mergeArchitectureDefaults`,
 `normalizeVariantElement`, `defaultTradeStudyJson`, `mergeTradeStudyDefaults`,
-`parseArchitectureJson`, `parseTradeStudyJson`,
-`parseRuntimeObservationsJson`, `RuntimeReconciliationReport` (`architectureValid
-: Bool`, `issues : List RuntimeIssue`, `clean : Bool`),
-`runtimeReconciliationReport`, `encodeJson`, `encodeArchitecture`,
-`encodeTradeStudy`, `encodeArchitectureReport`, and `encodeTradeStudyReport`.
-Defaulting and parsing behavior is specified in
-[JSON, CLI, and Policy Profiles](06-json-cli-policy.md).
+strict validators (`validateArchitectureKeys`, `validateTradeStudyKeys`,
+`validatePolicyProfileKeys`, `validateObservationsKeys`,
+`validateWeightedOptionArray`, `validateVariantArray`), parsers
+(`parseArchitectureJsonWith`, `parseArchitectureJson`,
+`parseTradeStudyJsonWith`, `parseTradeStudyJson`, `parsePolicyJsonWith`,
+`parsePolicyJson`, `parseRuntimeObservationsJsonWith`,
+`parseRuntimeObservationsJson`), `BaselineFile`, `parseBaselineJsonWith`,
+`parseBaselineJson`, `encodeJson`, `encodeArchitecture`, `encodeTradeStudy`,
+`encodePolicyProfile`, `encodeArchitectureReport`, `encodeTradeStudyReport`,
+and `encodeBaselineFile`.
+`Sha256.lean` defines `sha256K`, `rotr32`, `sha256Pad`, `sha256Schedule`,
+`sha256Compress`, `sha256HexOfBytes`, and `sha256Hex`.
+
+Defaulting, strict unknown-key rejection, report metadata, baseline and policy
+behavior are specified in [JSON, CLI, and Policy Profiles](06-json-cli-policy.md).
 ## 5. Examples
 
 | Module | Key definitions and theorems |
@@ -504,40 +548,45 @@ Examples co-located in module files use subsystem namespaces:
 
 `Main.lean` defines `main : IO Unit`, built as `architecture-demo`, printing
 kernel, diagnostics, trade-study, validation, and gate results for the example
-architectures. `CheckMain.lean` defines `parseProfile`, `usage`, `emitError`,
-`emitUsageError`, `readFileSafe`, `loadArchitecture`, `loadTradeStudy`,
-`loadObservations`, `parseFileAndProfile`, `runValidateArchitecture`,
-`runValidateTrade`, `runReconcile`, and `main : List String → IO UInt32`, built
-as `architecture-check`:
+architectures. `CheckMain.lean` implements `parseOptions`, `CliOptions`, `usage`,
+`commandHelp`, `emitError`, `emitUsageError`, `readSource`, `emitOutput`,
+`mergeMeta`, `metaFields`, baseline fingerprint/apply helpers, `sarifReport`,
+`junitReport`, renderers, and command runners for `validate-architecture`,
+`validate-trade`, `reconcile-architecture`, `init`, `show-policy`, and
+`explain`, built as `architecture-check`:
 ```text
-architecture-check validate-architecture FILE [--minimal|--standard|--strict|--profile NAME]
-architecture-check validate-trade FILE [--minimal|--standard|--strict|--profile NAME]
-architecture-check reconcile-architecture FILE OBSERVATIONS_FILE
+architecture-check validate-architecture FILE --as-of UNIX [options]
+architecture-check validate-trade FILE --as-of UNIX [options]
+architecture-check reconcile-architecture FILE OBSERVATIONS --as-of UNIX [options]
+architecture-check show-policy [--minimal|--standard|--strict] [--output FILE]
+architecture-check init [--output FILE]
+architecture-check explain CODE
+architecture-check --help | --version
 ```
-See [JSON, CLI, and Policy Profiles](06-json-cli-policy.md) for exit codes,
-report fields, schemas
-([`schema/architecture.schema.json`](../schema/architecture.schema.json),
-[`schema/trade-study.schema.json`](../schema/trade-study.schema.json),
-[`schema/README.md`](../schema/README.md)), and fixtures. Commands:
+See [JSON, CLI, and Policy Profiles](06-json-cli-policy.md) for options, exit
+codes, report fields, and all schemas under [`schema/`](../schema/README.md).
+Commands:
 
 ```bash
 export PATH="$HOME/.elan/bin:$PATH"
-lake build
+lake build architecture-check
 lake exe architecture-demo
-lake exe architecture-check validate-architecture examples/verified_architecture.json --strict
-lake exe architecture-check validate-trade examples/verified_trade_study.json --strict
-lake exe architecture-check reconcile-architecture examples/verified_architecture.json examples/runtime_observations.json
+lake exe architecture-check validate-architecture examples/verified_architecture.json --strict --as-of 100
+lake exe architecture-check validate-trade examples/verified_trade_study.json --strict --as-of 100
+lake exe architecture-check reconcile-architecture examples/verified_architecture.json examples/runtime_observations.json --strict --as-of 100
 lake env lean scripts/AxiomAudit.lean
 ./scripts/verify.sh
 ```
 `scripts/AxiomAudit.lean` prints logical axiom dependencies of audited
 theorems; `scripts/check_forbidden.py` rejects proof shortcuts;
-`scripts/check_doc_links.py` checks documentation links; `scripts/check_extension.py` verifies extension invariants;
-`scripts/verify.sh` runs those checks, builds with a sorry-warning gate, runs
-the axiom audit with a standard-axioms guard, runs the demo, and exercises CLI
-JSON fixtures. `Makefile` provides
-`build`, `demo`, `cli`, `audit`, `extension-check`, `verify`, and `clean`
-targets. See [Extending the Library](08-extending.md).
+`scripts/check_doc_links.py` checks documentation links;
+`scripts/check_extension.py` verifies extension invariants;
+`scripts/check_schemas.py` independently validates input schemas, report/error
+envelopes, baselines, CLI exits, waivers, reconciliation, and formats;
+`scripts/verify.sh` runs all checks, builds with a sorry-warning gate, runs the
+axiom audit, runs the demo, and CLI smoke tests. `Makefile` provides `build`,
+`demo`, `cli`, `schema-check`, `audit`, `extension-check`, `verify`, and
+`clean` targets. See [Extending the Library](08-extending.md).
 ## 7. Reflection status and limits
 
 - Proved entry points: `kernelOk_eq_true_iff`, `mem_kernelViolations`,
@@ -549,12 +598,16 @@ targets. See [Extending the Library](08-extending.md).
   `Quantitative`, `Governance`, `Runtime`, and `Weighted` are decidable and
   `decide`-tested; they lack general `iff`/soundness theorems.
 - Module cycle detection is bounded by `A.modules.length + 1`; contracts model
-  name/major/minor; deployment checks labels, replicas, and separation; security
-  is a classification/zone/gateway model; weighted utility is `Nat` interval
-  arithmetic without probabilities; quantitative thresholds are integer
-  comparisons; runtime reconciliation is not a policy gate.
-- Evidence truth, source authenticity, model extraction, and runtime observation
-  authenticity remain external trust boundaries; JSON parsing has no general
-  roundtrip theorem and schemas are tooling. The library checks finite submitted
-  models and claims no deductive completeness or causal explanation; see
-  [Soundness and Limits](03-soundness-and-limits.md).
+  name/major/minor; deployment checks labels, replicas, production failure
+  domains, and separation; security checks classification, zone, gateway
+  metadata (declared approver/expiry), and trust downgrades; weighted utility is
+  `Nat` interval arithmetic without probabilities; quantitative thresholds are
+  integer comparisons with observed units; runtime reconciliation now
+  participates in CLI policy-acceptance (`clean = gateAccepted && issues.empty`).
+- Evidence truth, source authenticity, cryptographic signature verification,
+  model extraction, and runtime observation authenticity remain external trust
+  boundaries. Strict unknown-key rejection, report SHA-256 metadata, baseline
+  fingerprints, and closed schemas are implemented and tested; JSON parsing
+  still has no general Lean roundtrip theorem. The library checks finite
+  submitted models and claims no deductive completeness or causal explanation;
+  see [Soundness and Limits](03-soundness-and-limits.md).

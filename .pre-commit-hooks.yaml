@@ -1,0 +1,6 @@
+- id: architecture-check
+  name: Verifiable Architecture Check
+  description: Validate a changed Architecture JSON model with a trusted timestamp.
+  entry: architecture-lean/scripts/pre_commit_check.sh
+  language: script
+  files: '\.json$'

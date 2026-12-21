@@ -54,6 +54,8 @@ structure PolicyProfile where
   requireOptionVariants : Bool := false
   requireModuleCoverage : Bool := false
   requireLifecycleCoverage : Bool := false
+  requireEvidenceExpiry : Bool := false
+  requireEvidenceBinding : Bool := false
   minComponents : Nat := 0
   minGoals : Nat := 0
   minScenarios : Nat := 0
@@ -100,6 +102,8 @@ def PolicyProfile.strict : PolicyProfile where
   requireOptionVariants := true
   requireModuleCoverage := true
   requireLifecycleCoverage := true
+  requireEvidenceExpiry := true
+  requireEvidenceBinding := true
   minComponents := 1
   minGoals := 1
   minScenarios := 1
@@ -123,11 +127,14 @@ inductive PolicyViolation where
   | separationViolation (requirement : SeparationRequirement)
   | unitMissingEnvironment (unit : Id)
   | unitMissingFailureDomain (unit : Id)
+  | productionEnvironmentWithoutFailureDomain (environment : Id)
   | dataAccessViolation (violation : DataAccessViolation)
   | unauthorizedCrossZone (connector : Id)
   | thresholdIssue (issue : ThresholdIssue)
   | selfConnector (connector : Id)
   | coverageShortfall (shortfall : CoverageShortfall)
+  | evidenceWithoutExpiry (assessment : Assessment)
+  | unboundEvidence (assessment : Assessment)
   deriving DecidableEq, Repr, Inhabited, ToJson, FromJson
 
 def coverageCheck (metric : CoverageMetric) (required actual : Nat) :
@@ -143,9 +150,90 @@ def architectureCoverageViolations (P : PolicyProfile) (A : Architecture) :
   coverageCheck .scenarios P.minScenarios A.scenarios.length ++
   coverageCheck .decisions P.minDecisions A.decisions.length
 
-/-- Compute all policy violations for a profile; kernel violations live in
-`architectureValidationProblems` and diagnostics. -/
-def policyViolations (P : PolicyProfile) (A : Architecture) : List PolicyViolation :=
+/-- Compute all unwaived policy violations for a profile; kernel violations
+live in `architectureValidationProblems` and diagnostics. A waiver applies
+when it is unexpired at `A.asOf`, its optional `rule` matches (or is absent),
+and its `subject` matches one of the violation's subjects. -/
+def policyViolationRule : PolicyViolation → String
+  | .ownerNotPrincipal _ => "ownerNotPrincipal"
+  | .missingDecisionRecord _ => "missingDecisionRecord"
+  | .missingDecisionLink _ => "missingDecisionLink"
+  | .expiredWaiver _ => "expiredWaiver"
+  | .retiredComponentInUse _ => "retiredComponentInUse"
+  | .deprecatedWithoutReplacement _ => "deprecatedWithoutReplacement"
+  | .incompleteMigration _ => "incompleteMigration"
+  | .crossOwnerReadIssue _ _ _ => "crossOwnerReadIssue"
+  | .layerViolation _ => "layerViolation"
+  | .dependencyCycle _ => "dependencyCycle"
+  | .missingPortContract _ => "missingPortContract"
+  | .incompatiblePortContract _ => "incompatiblePortContract"
+  | .replicaDeficit _ => "replicaDeficit"
+  | .separationViolation _ => "separationViolation"
+  | .unitMissingEnvironment _ => "unitMissingEnvironment"
+  | .unitMissingFailureDomain _ => "unitMissingFailureDomain"
+  | .productionEnvironmentWithoutFailureDomain _ => "productionEnvironmentWithoutFailureDomain"
+  | .dataAccessViolation _ => "dataAccessViolation"
+  | .unauthorizedCrossZone _ => "unauthorizedCrossZone"
+  | .thresholdIssue _ => "thresholdIssue"
+  | .selfConnector _ => "selfConnector"
+  | .coverageShortfall _ => "coverageShortfall"
+  | .evidenceWithoutExpiry _ => "evidenceWithoutExpiry"
+  | .unboundEvidence _ => "unboundEvidence"
+
+def coverageMetricName : CoverageMetric → String
+  | .components => "components"
+  | .goals => "goals"
+  | .scenarios => "scenarios"
+  | .decisions => "decisions"
+  | .componentZones => "componentZones"
+  | .componentClearances => "componentClearances"
+  | .storeClassifications => "storeClassifications"
+  | .scenarioThresholds => "scenarioThresholds"
+  | .modules => "modules"
+  | .lifecycle => "lifecycle"
+  | .replicaPolicies => "replicaPolicies"
+
+def thresholdIssueSubjects : ThresholdIssue → List Id
+  | .missingObservation s => [s]
+  | .missingMeasuredValue s => [s]
+  | .missingMeasuredUnit s u => [s, u]
+  | .unitMismatch s expected actual => [s, expected, actual]
+  | .thresholdViolation s _ => [s]
+
+def policyViolationSubjects : PolicyViolation → List Id
+  | .ownerNotPrincipal entry => [entry.subject, entry.owner]
+  | .missingDecisionRecord d => [d]
+  | .missingDecisionLink d => [d]
+  | .expiredWaiver w => [w]
+  | .retiredComponentInUse c => [c]
+  | .deprecatedWithoutReplacement c => [c]
+  | .incompleteMigration m => [m]
+  | .crossOwnerReadIssue reader store owner => [reader, store, owner]
+  | .layerViolation dep => [dep.source, dep.target]
+  | .dependencyCycle m => [m]
+  | .missingPortContract c => [c]
+  | .incompatiblePortContract c => [c]
+  | .replicaDeficit c => [c]
+  | .separationViolation req => [req.first, req.second]
+  | .unitMissingEnvironment u => [u]
+  | .unitMissingFailureDomain u => [u]
+  | .productionEnvironmentWithoutFailureDomain e => [e]
+  | .dataAccessViolation v => [v.component, v.store]
+  | .unauthorizedCrossZone c => [c]
+  | .thresholdIssue issue => thresholdIssueSubjects issue
+  | .selfConnector c => [c]
+  | .coverageShortfall s => [coverageMetricName s.metric]
+  | .evidenceWithoutExpiry a => [a.scenario, a.source]
+  | .unboundEvidence a => [a.scenario, a.source]
+
+def waiverApplies (A : Architecture) (w : Waiver) (v : PolicyViolation) : Bool :=
+  w.expiresAt >= A.asOf &&
+    (match w.rule with
+     | none => true
+     | some r => r == policyViolationRule v) &&
+    (policyViolationSubjects v).contains w.subject
+
+def rawPolicyViolations (P : PolicyProfile) (A : Architecture) : List PolicyViolation :=
   (if P.requireOwnerPrincipals then
       (ownerPrincipalViolations A).map .ownerNotPrincipal else []) ++
   (if P.requireDecisionRecords then
@@ -178,7 +266,8 @@ def policyViolations (P : PolicyProfile) (A : Architecture) : List PolicyViolati
       (replicaDeficits A).map .replicaDeficit ++
       (separationViolations A).map .separationViolation ++
       (unitsMissingEnvironment A).map .unitMissingEnvironment ++
-      (unitsMissingFailureDomain A).map .unitMissingFailureDomain else []) ++
+      (unitsMissingFailureDomain A).map .unitMissingFailureDomain ++
+      (productionEnvironmentIssues A).map .productionEnvironmentWithoutFailureDomain else []) ++
   (if P.requireSecurityPolicy then
       (dataAccessViolations A).map .dataAccessViolation ++
       (unauthorizedCrossZoneConnectors A).map .unauthorizedCrossZone else []) ++
@@ -202,7 +291,24 @@ def policyViolations (P : PolicyProfile) (A : Architecture) : List PolicyViolati
       coverageCheck .modules 1 A.modules.length else []) ++
   (if P.requireLifecycleCoverage then
       coverageCheck .lifecycle A.components.length A.lifecycle.length else []) ++
+  (if P.requireEvidenceExpiry then
+      (A.assessments.filter (fun a => a.expiresAt.isNone)).map
+        .evidenceWithoutExpiry else []) ++
+  (if P.requireEvidenceBinding then
+      (A.assessments.filter (fun a =>
+        a.artifactDigest.isNone || a.commit.isNone || a.issuer.isNone)).map
+        .unboundEvidence else []) ++
   architectureCoverageViolations P A
+
+/-- Policy violations after applying active waivers. -/
+def policyViolations (P : PolicyProfile) (A : Architecture) : List PolicyViolation :=
+  (rawPolicyViolations P A).filter (fun v =>
+    !(A.waivers.any (fun w => waiverApplies A w v)))
+
+/-- Policy violations suppressed by active waivers. -/
+def waivedPolicyViolations (P : PolicyProfile) (A : Architecture) : List PolicyViolation :=
+  (rawPolicyViolations P A).filter (fun v =>
+    A.waivers.any (fun w => waiverApplies A w v))
 
 def problemListOk {α : Type} (xs : List α) : Bool := xs.isEmpty
 
@@ -221,12 +327,14 @@ structure ArchitectureGateReport where
   diagnosticIssues : List Issue
   invalidAssessments : List Assessment
   policyViolations : List PolicyViolation
+  waivedPolicyViolations : List PolicyViolation
   accepted : Bool
   deriving DecidableEq, Repr, Inhabited, ToJson, FromJson
 
 def gateReport (P : PolicyProfile) (A : Architecture) : ArchitectureGateReport :=
   let problems := architectureValidationProblems A
   let pvs := policyViolations P A
+  let waived := waivedPolicyViolations P A
   { profile := P
     architectureValid := problemListOk problems
     kernelOk := kernelOk A
@@ -236,6 +344,7 @@ def gateReport (P : PolicyProfile) (A : Architecture) : ArchitectureGateReport :
     diagnosticIssues := diagnosticIssues A
     invalidAssessments := invalidAssessments A
     policyViolations := pvs
+    waivedPolicyViolations := waived
     accepted := problemListOk problems && archOk A && problemListOk pvs }
 
 theorem gateReport_accepted_iff (P : PolicyProfile) (A : Architecture) :

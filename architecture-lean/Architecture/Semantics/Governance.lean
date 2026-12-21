@@ -17,10 +17,12 @@ def ownerPrincipalViolations (A : Architecture) : List OwnerOf :=
   (A.componentOwners ++ A.goalOwners ++ A.decisionOwners).filter
     (fun o => !principalDeclared A o.owner)
 
-/-- Declared decisions without a `DecisionRecord`. -/
+/-- Declared decisions without an accepted `DecisionRecord`. Proposed,
+rejected, and superseded records do not discharge the decision. -/
 def missingDecisionRecords (A : Architecture) : List Id :=
   (A.decisions.filter (fun d =>
-    !A.decisionRecords.any (fun r => r.decision == d.id))).map Decision.id
+    !(A.decisionRecords.any (fun r =>
+      r.decision == d.id && r.status == .accepted)))).map Decision.id
 
 /-- Declared decisions without a `DecisionLink`. -/
 def missingDecisionLinks (A : Architecture) : List Id :=
@@ -155,7 +157,7 @@ def expiredWaiverArchitecture : Architecture :=
   { governedArchitecture with
     waivers :=
       [⟨"w-expired", "checkout-latency", "team-compliance",
-        "temporary exception", 50⟩] }
+        "temporary exception", 50, none⟩] }
 
 theorem expired_waiver_reported :
     expiredWaivers expiredWaiverArchitecture = ["w-expired"] := by
@@ -165,7 +167,7 @@ def currentWaiverArchitecture : Architecture :=
   { governedArchitecture with
     waivers :=
       [⟨"w-current", "checkout-latency", "team-compliance",
-        "current exception", 100⟩] }
+        "current exception", 100, none⟩] }
 
 theorem current_waiver_not_expired :
     expiredWaivers currentWaiverArchitecture = [] := by

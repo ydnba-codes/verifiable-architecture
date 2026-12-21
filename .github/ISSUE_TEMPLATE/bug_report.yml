@@ -1,0 +1,51 @@
+---
+name: Bug report
+description: Report a reproducible defect in the Lean checker, CLI, schemas, Action, or docs.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not include secrets or personal data. For security vulnerabilities, follow SECURITY.md instead.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `architecture-check --version` or commit SHA
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Lean kernel / proofs
+        - JSON parser / schemas
+        - CLI / reports
+        - Policy / waivers / baselines
+        - Runtime reconciliation
+        - GitHub Action / release artifacts
+        - CI / scripts
+        - Documentation
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction
+      description: Command, exit code, stdout/stderr, and a sanitized minimal JSON snippet.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What should have happened, and why?
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, architecture, Lean toolchain (if any), shell.

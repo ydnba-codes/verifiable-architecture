@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/ydnba-codes/verifiable-architecture/main/architecture-lean/schema/policy-profile.schema.json",
+  "title": "Verifiable Architecture — PolicyProfile",
+  "description": "Partial policy file fields not present inherit PolicyProfile.standard; CLI reports include all resolved fields.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "requireSecurityPolicy": {
+      "type": "boolean",
+      "default": false
+    },
+    "requireQuantitativeTargets": {
+      "type": "boolean",
+      "default": false
+    },
+    "requireOwnerPrincipals": {
+      "type": "boolean",
+      "default": true
+    },
+    "requireOptionVariants": {
+      "type": "boolean",
+      "default": false
+    },
+    "requireNoCrossOwnerReads": {
+      "type": "boolean",
+      "default": false
+    },
+    "requireModulePolicy": {
+      "type": "boolean",
+      "default": true
+    },
+    "requireModuleCoverage": {
+      "type": "boolean",
+      "default": false
+    },
+    "requireLifecycleCoverage": {
+      "type": "boolean",
+      "default": false
+    },
+    "requireEvidenceExpiry": {
+      "type": "boolean",
+      "default": false
+    },
+    "requireEvidenceBinding": {
+      "type": "boolean",
+      "default": false
+    },
+    "requireDeploymentDomains": {
+      "type": "boolean",
+      "default": false
+    },
+    "requireDecisionRecords": {
+      "type": "boolean",
+      "default": true
+    },
+    "requireDecisionLinks": {
+      "type": "boolean",
+      "default": true
+    },
+    "requireConnectorContracts": {
+      "type": "boolean",
+      "default": false
+    },
+    "rejectRetiredInUse": {
+      "type": "boolean",
+      "default": true
+    },
+    "rejectIncompleteMigrations": {
+      "type": "boolean",
+      "default": false
+    },
+    "rejectExpiredWaivers": {
+      "type": "boolean",
+      "default": true
+    },
+    "rejectDeprecatedWithoutReplacement": {
+      "type": "boolean",
+      "default": false
+    },
+    "minTradeOptions": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 0
+    },
+    "minScenarios": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 1
+    },
+    "minGoals": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 1
+    },
+    "minDecisions": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 0
+    },
+    "minComponents": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 1
+    },
+    "forbidSelfConnectors": {
+      "type": "boolean",
+      "default": false
+    }
+  }
+}

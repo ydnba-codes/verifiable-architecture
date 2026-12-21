@@ -143,7 +143,7 @@ machine-checked `decide` examples:
   `quantitativeOk`), governance hygiene (`governancePolicyOk`), weighted
   intervals (`utilityLower`, `utilityUpper`, `robustlyDominates`,
   `weightedFrontier`, `weightedChosenDominatedBy`), and runtime reconciliation
-  (`runtimeIssues`) are executable and example-tested;
+  (`runtimeIssuesFor`) are executable and example-tested;
 - weighted options and architecture variants are validated by
   `tradeStudyProblems` (`variantStudy_well_formed`,
   `variantStudy_strict_accepted`, `mismatchedVariant_reported`,
@@ -157,20 +157,27 @@ machine-checked `decide` examples:
 ## Limits and trust boundary
 
 - **Trusted evidence.** Provenance validation checks source declaration,
-  version match, and freshness; it does not prove the source is honest, the
-  measurement is true, or the artifact implements the model. A properly sourced,
-  version-matched, fresh `pass` can make a goal satisfied in the formal sense.
-  `observed` affects only quantitative thresholds, not goal status.
-- **Trusted runtime observations.** Observations are caller-supplied input to
-  `runtimeIssues`, which reports `RuntimeIssue` constructors `unknownComponent`,
-  `unknownUnit`, `unplacedObservation`, `versionMismatch`, and `missingComponent`.
-  The library does not authenticate telemetry or prove that observations reflect
-  the running system; `runtimeReconciliationReport` combines
-  `architectureValid` with an empty issue list.
+  version match, and freshness; strict policy additionally requires `expiresAt`,
+  `artifactDigest`, `commit`, and `issuer`. Those fields are declared metadata:
+  the library does not prove the source is honest, verify cryptographic
+  signatures, verify an artifact digest against bytes, prove the measurement is
+  true, or prove the artifact implements the model. A properly sourced,
+  version-matched, fresh, metadata-complete `pass` can make a goal satisfied in
+  the formal sense. `observed` and `observedUnit` affect quantitative
+  thresholds, not goal status.
+- **Trusted runtime observations.** Observations are caller-supplied input.
+  `runtimeIssuesFor` checks declared placements, per-component
+  `ComponentArtifact` version/digest expectations (falling back to
+  `modelVersion`), environment labels, duplicate/conflicting pairs, source
+  presence, collection timestamps, and staleness. The library does not
+  authenticate telemetry or prove that observations reflect the running system.
+  `runtimeReconciliationReportWith` requires both policy-gate acceptance and an
+  empty runtime issue list for `clean`; the CLI requires trusted `--as-of` and
+  enforces observation freshness.
 - **Finite model and no extraction.** All checks operate on the submitted
   `Architecture` or `TradeStudy`. There is no source/import-graph extraction,
-  no artifact-to-model trace semantics, and no claim that the description
-  matches a deployed system.
+  no Artifact-to-model trace semantics, no C4/OpenAPI/IaC/Backstage importer,
+  and no claim that the description matches a deployed system.
 - **Bounded module cycle search.** `hasDependencyCycleFrom` starts from a
   module's one-step successors and expands via `reachableWithin` at most
   `A.modules.length + 1` times. It checks cycles among declared modules and
@@ -178,30 +185,49 @@ machine-checked `decide` examples:
 - **Skeleton layer semantics.** Port contracts compare name, major, and minor
   only (same name and major, client minor ≤ server minor). Deployment checks
   replica counts over distinct declared failure domains, environment/domain
-  presence, and `differentUnits`/`differentDomains` separation; it is not an
-  availability or regional topology model. Security checks classification ranks
-  against clearances and approved cross-zone gateways; it is not
-  authentication, authorization, or a threat model. Quantitative checks
-  compare integer `Nat` thresholds against recorded observed values (every
-  provenance-valid passing assessment, with missing observations or measured
-  values reported); there are no distributions, SLO arithmetic, or
+  presence, production-environment failure-domain coverage, and
+  `differentUnits`/`differentDomains` separation; it is not an availability or
+  regional topology model. Security checks classification ranks against
+  clearances, gateway approval metadata (declared-principal approver and
+  expiry at `A.asOf`), and trust-level downgrades on cross-zone connectors; it
+  is not authentication, authorization, transitive data-flow analysis, or a
+  threat model. Quantitative checks compare integer `Nat` thresholds against
+  recorded observed values and units (every provenance-valid passing
+  assessment, with missing observations, measured values, or units and unit
+  mismatches reported); there are no distributions, SLO arithmetic, or
   probabilistic models. Weighted utility uses missing scores/weights as zero
   and robust dominance requires distinct IDs, `utilityLower` of the better
   option at least `utilityUpper` of the worse option, and strictly greater
   upper utility for the better option; there is no probability or discounting.
-- **JSON and CLI.** `Architecture/IO/Json.lean` uses derived `ToJson`/`FromJson`
-  codecs with `mergeArchitectureDefaults` and `mergeTradeStudyDefaults` to fill
-  omitted optional fields; required array-element fields remain required.
-  Parsing, default merging, encoding, and CLI exit behavior are exercised by
-  fixtures, but there is no general JSON round-trip theorem. JSON Schemas are
-  documentation and tooling; the Lean validation/policy predicates and gate
-  reports are authoritative. See
+- **JSON and CLI.** `Architecture/IO/Json.lean` uses derived
+  `ToJson`/`FromJson` codecs with strict unknown-key validation before
+  `mergeArchitectureDefaults` and `mergeTradeStudyDefaults` fill optional
+  fields; required array-element fields remain required. `Sha256.lean`
+  implements pure SHA-256 for report integrity metadata. Parsing, defaulting,
+  schema conformance, report envelopes, CLI exit behavior, baselines, waivers,
+  and reconciliation are exercised by smoke, schema, `decide`, and CLI tests.
+  There is still no general JSON parser/round-trip theorem in Lean. JSON
+  Schemas are closed, versioned tooling contracts enforced by
+  `scripts/check_schemas.py`; authoritative semantic checks remain the Lean
+  validation/policy predicates and gate reports. See
   [JSON, CLI, and Policy Profiles](06-json-cli-policy.md) and [Extending the Library](08-extending.md).
-- **Policy profile as finite configuration.** `PolicyProfile` is a finite
-  record of flags and minimum counts (`minimal`, `standard`, `strict`).
-  `policyViolations` and `gateReport` evaluate exactly that configuration; a
-  profile is not a new axiom, and `PolicyProfile.strict` does not alter
+- **Policy, waivers, and baselines.** `PolicyProfile` is a finite record of
+  flags and minimum counts (`minimal`, `standard`, `strict`, or a partial JSON
+  overlay on `standard`). `policyViolations` filters `rawPolicyViolations`
+  through unexpired waivers matching rule and subject; suppressed findings are
+  in `waivedPolicyViolations`. Baselines are CLI-level SHA-256 fingerprints
+  over validation, policy, and goal findings; they are not a Lean kernel rule
+  and kernel violations remain blocking. The Lean gate theorems relate
+  acceptance to the executable policy list; waiver and baseline behavior is
+  tested by the CLI contract suite. Profiles, waivers, and baselines are policy
+  configuration, not new axioms, and `PolicyProfile.strict` does not alter
   `Holds` or `WellFormed`.
+- **Evidence binding metadata is not cryptographic verification.** Strict
+  policy requires `artifactDigest`, `commit`, and `issuer` fields and accepts
+  optional `signature` metadata, but the CLI does not validate signatures,
+  hash artifact bytes, or contact an attestation service. Reports include
+  SHA-256 digests of the input, canonical model, and policy, but not a
+  signature over the report.
 - **`Aligned` vacuity.** `Aligned A` is vacuously true when `A.goals` is empty.
   Kernel `substantive` rejects empty descriptions, validation includes kernel
   violations, `archOk` requires `kernelOk`, and gate acceptance requires
@@ -212,7 +238,8 @@ machine-checked `decide` examples:
   for arbitrary architecture properties, program behavior, or arithmetic, and
   conclusions about unmodeled properties, metric quality, external
   artifact-to-model mapping, or goals outside the declared goal set are outside
-  the contract. See [Coverage](05-coverage.md) for the field-guide comparison.
+  the contract. See [Coverage](05-coverage.md) for the architecture-practice
+  coverage table.
 
 ## Related documents
 

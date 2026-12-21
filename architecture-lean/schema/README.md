@@ -1,16 +1,32 @@
 # JSON Schemas
 
-- [`architecture.schema.json`](architecture.schema.json) — JSON encoding of `Architecture`.
-- [`trade-study.schema.json`](trade-study.schema.json) — JSON encoding of `TradeStudy` and its options/variants.
+Closed Draft 2020-12 contracts for inputs, reports, errors, policies, baselines, and runtime observations. Schema version: `1.0.0` (tool version `1.0.0`).
 
-Schema version: `1.0` (matching library version `1.0.0`).
+| File | Purpose |
+|---|---|
+| [`architecture.schema.json`](architecture.schema.json) | `Architecture` input and nested entity definitions |
+| [`trade-study.schema.json`](trade-study.schema.json) | `TradeStudy` input |
+| [`policy-profile.schema.json`](policy-profile.schema.json) | Partial/custom policy input |
+| [`runtime-observations.schema.json`](runtime-observations.schema.json) | Runtime observation array input |
+| [`baseline.schema.json`](baseline.schema.json) | Fingerprinted baseline file |
+| [`architecture-report.schema.json`](architecture-report.schema.json) | CLI architecture gate report envelope |
+| [`trade-report.schema.json`](trade-report.schema.json) | CLI trade-study gate report envelope |
+| [`reconcile-report.schema.json`](reconcile-report.schema.json) | CLI reconciliation report envelope |
+| [`error.schema.json`](error.schema.json) | CLI error envelope |
 
-## Decoding rules
+## Rules
 
-- Omitted top-level `Architecture` fields with defaults are filled before decoding.
-- Nested architecture objects inside an existing `TradeStudy` or option variant receive the same field defaults.
-- Only optional fields of `Assessment` (`expiresAt`, `observed`) and `LifecycleRecord` (`replacedBy`) are templated.
-- Required fields are never synthesized. Missing `Assessment.artifactVersion`/`recordedAt` (or other required assessment fields), missing `TradeStudy.architecture`, and missing variant `optionId`/`architecture` are JSON decode errors (CLI exit `2`).
+- **Unknown fields are rejected.** Every object schema sets `additionalProperties: false`. The CLI decoder rejects unknown keys at every depth before defaulting. `--allow-unknown-fields` is an explicit opt-out and may weaken typo protection.
+- **Defaults vs required fields.** Top-level `Architecture` fields with Lean defaults may be omitted; the schema annotates them with `default`. Required array-element fields are never synthesized. Optional template fields exist for:
+  - `Assessment`: `expiresAt`, `observed`, `observedUnit`, `artifactDigest`, `commit`, `issuer`, `signature`
+  - `LifecycleRecord`: `replacedBy`
+  - `Waiver`: `rule`
+  - `ZoneGateway`: `approver`, `expiresAt`
+  - `RuntimeObservation`: `environment`, `collectedAt`, `source`, `digest`
+  - `ComponentArtifact`: `digest`
+- `$schema` is permitted only at the root of `Architecture` or `TradeStudy` JSON objects.
 - Enum values are Lean constructor names (for example `atMost`, `confidentialData`, `module_`).
-- Unknown extra fields are ignored by the derived decoder; schemas keep `additionalProperties: true` to match.
-- Schemas describe the interchange shape and are tooling/documentation. The authoritative checks are the Lean validation and policy predicates and the CLI gate report.
+- Strict policy requires `expiresAt`, `artifactDigest`, `commit`, and `issuer` on assessments. `signature` is optional metadata and is **not cryptographically verified** by the CLI.
+- Report envelopes include `schemaVersion`, `toolVersion`, command, input/model/policy SHA-256 digests, profile name, trusted `asOf`, and `timeSource: "cli"`.
+- Schemas are enforced independently by `scripts/check_schemas.py` in CI; semantic validation and policy predicates remain authoritative in Lean.
+- `architecture.schema.json` retains historical `$defs` entries for tooling compatibility, but cross-file and root references resolve against the absolute `$id` URLs. The independent validator resolves those URLs to local files.

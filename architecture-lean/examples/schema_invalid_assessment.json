@@ -1,4 +1,5 @@
 {
+  "$schema": "https://raw.githubusercontent.com/ydnba-codes/verifiable-architecture/main/architecture-lean/schema/architecture.schema.json",
   "components": [
     "web"
   ],

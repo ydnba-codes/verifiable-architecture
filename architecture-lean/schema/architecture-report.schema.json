@@ -1,0 +1,142 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/ydnba-codes/verifiable-architecture/main/architecture-lean/schema/architecture-report.schema.json",
+  "title": "Verifiable Architecture — architecture gate CLI report",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "toolVersion",
+    "command",
+    "inputPath",
+    "inputSha256",
+    "modelSha256",
+    "policySha256",
+    "profileName",
+    "asOf",
+    "timeSource",
+    "accepted",
+    "rawAccepted",
+    "profile",
+    "baselineApplied",
+    "baselineEntries",
+    "baselinedFindings",
+    "waivedPolicyViolationCount",
+    "architectureValid",
+    "kernelOk",
+    "aligned",
+    "archOk",
+    "validationProblems",
+    "diagnosticIssues",
+    "invalidAssessments",
+    "policyViolations",
+    "waivedPolicyViolations"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "toolVersion": {
+      "type": "string"
+    },
+    "command": {
+      "type": "string"
+    },
+    "inputPath": {
+      "type": "string"
+    },
+    "inputSha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "modelSha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "policySha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "profileName": {
+      "type": "string"
+    },
+    "asOf": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "timeSource": {
+      "type": "string",
+      "const": "cli"
+    },
+    "accepted": {
+      "type": "boolean"
+    },
+    "rawAccepted": {
+      "type": "boolean"
+    },
+    "profile": {
+      "$ref": "https://raw.githubusercontent.com/ydnba-codes/verifiable-architecture/main/architecture-lean/schema/policy-profile.schema.json"
+    },
+    "baselineApplied": {
+      "type": "boolean"
+    },
+    "baselineEntries": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "baselinedFindings": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "waivedPolicyViolationCount": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "baselineWritten": {
+      "type": "string"
+    },
+    "architectureValid": {
+      "type": "boolean"
+    },
+    "kernelOk": {
+      "type": "boolean"
+    },
+    "aligned": {
+      "type": "boolean"
+    },
+    "archOk": {
+      "type": "boolean"
+    },
+    "validationProblems": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "diagnosticIssues": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "invalidAssessments": {
+      "type": "array",
+      "items": {
+        "$ref": "https://raw.githubusercontent.com/ydnba-codes/verifiable-architecture/main/architecture-lean/schema/architecture.schema.json#/$defs/Assessment"
+      }
+    },
+    "policyViolations": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "waivedPolicyViolations": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    }
+  }
+}
