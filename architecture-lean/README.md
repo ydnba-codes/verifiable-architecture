@@ -2,6 +2,8 @@
 
 Lean 4 library, CLI, JSON schemas, and proofs for finite software architecture models.
 
+For agent-driven use, install the [verifiable-architecture skill](../skills/verifiable-architecture/SKILL.md).
+
 - Lean `v4.37.1`, no external dependencies, no Mathlib
 - Ten kernel axioms with consistency and independence proofs
 - `architecture-check` CLI and Lean API

@@ -9,16 +9,24 @@ Turn the system's architecture into JSON, check it with `architecture-check`, an
 
 ## Checker
 
-Use a release binary if available:
+Run `architecture-check --version` first. If it is not installed, download the release asset for the host and verify it against `SHA256SUMS`:
+
+- Linux x86_64: `architecture-check-linux-x86_64`
+- macOS arm64: `architecture-check-macos-arm64`
+- macOS x86_64: `architecture-check-macos-x86_64`
+- Windows x86_64: `architecture-check-windows-x86_64.exe`
+
+Release URL: `https://github.com/ydnba-codes/verifiable-architecture/releases/download/v1.0.0/`. Make the binary executable and run `architecture-check --version`.
+
+In a checkout of this repository, build from source instead:
 
 ```bash
-curl -fsSL https://github.com/ydnba-codes/verifiable-architecture/releases/download/v1.0.0/architecture-check-linux-x86_64 \
-  -o architecture-check
-chmod +x architecture-check
-./architecture-check --version
+cd architecture-lean
+export PATH="$HOME/.elan/bin:$PATH"
+lake build architecture-check
 ```
 
-Inside this repository, build with `cd architecture-lean && export PATH="$HOME/.elan/bin:$PATH" && lake build architecture-check`.
+The binary is `.lake/build/bin/architecture-check` (`.exe` on Windows).
 
 ## Model
 
