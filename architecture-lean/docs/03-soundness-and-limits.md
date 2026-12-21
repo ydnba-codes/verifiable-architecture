@@ -2,7 +2,7 @@
 
 A proof is only useful if you know what it covers. This page separates three things: statements the Lean library actually proves, checks the library computes and tests, and questions that stay outside the model.
 
-The short version is that the kernel, diagnostics, evidence filtering, trade predicates, validation entry points, and gate acceptance have machine-checked guarantees. The module, contract, deployment, security, quantitative, governance, weighted, and runtime layers are decidable checks with example tests, but not every one of them has a general theorem connecting the executable function to an independent specification. The evidence and runtime inputs are supplied by the caller, so the checker can validate their shape and consistency, not their truth.
+The short version is that the kernel, diagnostics, evidence filtering, trade predicates, validation entry points, and gate acceptance have machine-checked guarantees. Independent specification modules now also cover evidence provenance, contracts, quantitative checks, and governance, each with reflection theorems connecting the executable function to a declarative predicate. Modules, deployment, security, weighted analysis, runtime reconciliation, and the validation/policy finding lists still need their own independent specification theorems beyond their tests. The evidence and runtime inputs are supplied by the caller, so the checker can validate their shape and consistency, not their truth.
 
 ## What is proved
 
@@ -51,17 +51,19 @@ The gate report combines several checks. `gateReport P A` contains the policy pr
 
 Those theorems relate acceptance to executable problem lists. They do not supply an independent declarative specification for every `ValidationProblem` or `PolicyViolation` constructor. If a policy predicate itself is wrong, the gate theorem will faithfully report the wrong predicate.
 
-## What is executable but not fully reflected
+## Independent specifications and what is still tested only
 
-The additional semantic layers are total Lean functions with `decide` tests. They are useful and deterministic, but they do not all have a separate `Prop` specification and an `iff` theorem. The module layer checks layer direction and bounded dependency cycles. The contract layer compares port contract names, major versions, and minor versions. The deployment layer checks replicas over distinct failure domains, separation requirements, missing environments, missing failure domains, and production environments without a failure-domain-mapped unit.
+An independent specification states a rule directly over the model without calling the checker it is meant to describe. A reflection theorem then proves the executable function agrees with that rule. The `Architecture/Specs` modules add that layer.
+
+Evidence provenance is specified by `AssessmentProvenanceSpec`: the source is declared, the artifact version matches, the recorded time is not in the future, and any expiry is not before `asOf`. `assessmentProvenanceValid_eq_true_iff` connects it to the executable check. Contracts are specified by `ContractCompatibleSpec` and `ContractsOkSpec`; `contractsOk_eq_true_iff` proves the policy check matches. Quantitative checks use `ThresholdIssueForSpec`, `ThresholdIssueSpec`, and `QuantitativeOkSpec`; membership and `quantitativeOk_eq_true_iff` prove the threshold checker matches. Governance uses one predicate per finding, membership lemmas for each list function, and `governancePolicyOk_eq_true_iff`.
+
+The remaining semantic layers are total Lean functions with `decide` tests but not yet independent reflection theorems. The module layer checks layer direction and bounded dependency cycles. The deployment layer checks replicas over distinct failure domains, separation requirements, missing environments, missing failure domains, and production environments without a failure-domain-mapped unit.
 
 The security layer compares data classification ranks with component clearances, checks cross-zone connectors for approved gateways with a declared principal approver and an unexpired timestamp, and rejects connectors that lower the trust level between zones. It does not model authentication, authorization, transitive information flow, encryption, or threat actors.
 
-The quantitative layer checks integer thresholds against recorded observed values. It reports missing observations, missing measured values, missing units, unit mismatches, and threshold violations. There are no distributions, confidence intervals, or unit conversions.
+The weighted layer sums integer lower and upper utilities over declared goals and computes robust dominance. The runtime layer checks placement coverage, per-component versions and digests, environment labels, duplicate and conflicting observations, source presence, timestamps, future observations, and staleness.
 
-The governance layer checks accepted decision records, decision links, expired waivers, retired components still in use, deprecated components without replacements, and incomplete migrations. The weighted layer sums integer lower and upper utilities over declared goals and computes robust dominance. The runtime layer checks placement coverage, per-component versions and digests, environment labels, duplicate and conflicting observations, source presence, timestamps, future observations, and staleness.
-
-The example modules contain concrete `decide` tests for these checks. The CLI contract script `scripts/check_schemas.py` runs additional acceptance, rejection, waiver, baseline, freshness, and reconciliation cases against the compiled binary.
+The example modules contain concrete `decide` tests for all of these checks. The CLI contract script `scripts/check_schemas.py` runs additional acceptance, rejection, waiver, baseline, freshness, and reconciliation cases against the compiled binary.
 
 ## Where the model stops
 

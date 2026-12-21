@@ -55,3 +55,8 @@ open Architecture
 #print axioms Architecture.Examples.Assurance.variantStudy_strict_accepted
 #print axioms Architecture.Examples.Assurance.mismatchedVariant_not_accepted
 #print axioms checkTradeStudy_ok_sound
+-- Independent specifications and reflection lemmas
+#print axioms Architecture.assessmentProvenanceValid_eq_true_iff
+#print axioms Architecture.governancePolicyOk_eq_true_iff
+#print axioms Architecture.contractsOk_eq_true_iff
+#print axioms Architecture.QuantitativeProof.quantitativeOk_eq_true_iff

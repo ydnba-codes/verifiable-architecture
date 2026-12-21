@@ -17,6 +17,10 @@ import Architecture.Semantics.Governance
 import Architecture.Semantics.Runtime
 import Architecture.Semantics.Weighted
 import Architecture.Semantics.Policy
+import Architecture.Specs.Evidence
+import Architecture.Specs.Governance
+import Architecture.Specs.Contracts
+import Architecture.Specs.Quantitative
 import Architecture.IO.Json
 import Architecture.IO.Sha256
 import Architecture.Examples.Valid
