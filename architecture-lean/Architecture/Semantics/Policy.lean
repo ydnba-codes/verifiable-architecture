@@ -10,6 +10,9 @@ import Architecture.Semantics.Governance
 import Architecture.Semantics.Weighted
 import Architecture.Semantics.Diagnostics
 import Architecture.Semantics.TradeReport
+import Architecture.Semantics.InformationFlow
+import Architecture.Semantics.Protocols
+import Architecture.Semantics.Attestation
 
 namespace Architecture
 
@@ -56,6 +59,9 @@ structure PolicyProfile where
   requireLifecycleCoverage : Bool := false
   requireEvidenceExpiry : Bool := false
   requireEvidenceBinding : Bool := false
+  requireInformationFlow : Bool := false
+  requireProtocolSafety : Bool := false
+  requireCryptographicAttestation : Bool := false
   minComponents : Nat := 0
   minGoals : Nat := 0
   minScenarios : Nat := 0
@@ -110,6 +116,8 @@ def PolicyProfile.strict : PolicyProfile where
   minDecisions := 1
   minTradeOptions := 2
 
+def PolicyProfile.verified : PolicyProfile := { PolicyProfile.strict with requireInformationFlow := true, requireProtocolSafety := true, requireCryptographicAttestation := true }
+
 inductive PolicyViolation where
   | ownerNotPrincipal (entry : OwnerOf)
   | missingDecisionRecord (decision : Id)
@@ -135,6 +143,9 @@ inductive PolicyViolation where
   | coverageShortfall (shortfall : CoverageShortfall)
   | evidenceWithoutExpiry (assessment : Assessment)
   | unboundEvidence (assessment : Assessment)
+  | transitiveFlowViolation (violation : TransitiveFlowViolation)
+  | protocolViolation (violation : ProtocolViolation)
+  | unverifiedAttestation (assessment : Assessment)
   deriving DecidableEq, Repr, Inhabited, ToJson, FromJson
 
 def coverageCheck (metric : CoverageMetric) (required actual : Nat) :
@@ -179,6 +190,9 @@ def policyViolationRule : PolicyViolation → String
   | .coverageShortfall _ => "coverageShortfall"
   | .evidenceWithoutExpiry _ => "evidenceWithoutExpiry"
   | .unboundEvidence _ => "unboundEvidence"
+  | .transitiveFlowViolation _ => "transitiveFlowViolation"
+  | .protocolViolation _ => "protocolViolation"
+  | .unverifiedAttestation _ => "unverifiedAttestation"
 
 def coverageMetricName : CoverageMetric → String
   | .components => "components"
@@ -225,6 +239,12 @@ def policyViolationSubjects : PolicyViolation → List Id
   | .coverageShortfall s => [coverageMetricName s.metric]
   | .evidenceWithoutExpiry a => [a.scenario, a.source]
   | .unboundEvidence a => [a.scenario, a.source]
+  | .transitiveFlowViolation v => [v.store, v.sinkComponent]
+  | .protocolViolation p => match p with
+    | .nonIdempotentAtLeastOnce c => [c]
+    | .invalidCompensationDirection c comp => [c, comp]
+    | .syncDeadlockCycle comp => [comp]
+  | .unverifiedAttestation a => [a.scenario, a.source]
 
 def waiverApplies (A : Architecture) (w : Waiver) (v : PolicyViolation) : Bool :=
   w.expiresAt >= A.asOf &&
@@ -310,6 +330,12 @@ def rawPolicyViolationLists (P : PolicyProfile) (A : Architecture) :
         (A.assessments.filter (fun a =>
           a.artifactDigest.isNone || a.commit.isNone || a.issuer.isNone)).map
           .unboundEvidence else [])
+  , (if P.requireInformationFlow then
+        (transitiveFlowViolations A).map .transitiveFlowViolation else [])
+  , (if P.requireProtocolSafety then
+        (protocolViolations A).map .protocolViolation else [])
+  , (if P.requireCryptographicAttestation then
+        (unverifiedAttestationAssessments A).map .unverifiedAttestation else [])
   , coverageCheck .components P.minComponents A.components.length
   , coverageCheck .goals P.minGoals A.goals.length
   , coverageCheck .scenarios P.minScenarios A.scenarios.length

@@ -33,6 +33,9 @@ inductive EntitySort where
   | lifecycle
   | migration
   | waiver
+  | declassifier
+  | connectorProtocol
+  | attester
   | option
   | goalWeight
   | weightedOption
@@ -220,6 +223,17 @@ def architectureValidationProblemLists (A : Architecture) : List (List Validatio
   , duplicateProblems .waiver (A.waivers.map Waiver.id)
   , danglingProblems .waiver (A.principals.map Principal.id)
       (A.waivers.map Waiver.owner)
+  , duplicateProblems .declassifier (A.declassifiers.map Declassifier.connector)
+  , danglingProblems .declassifier (A.connectors.map Connector.id)
+      (A.declassifiers.map Declassifier.connector)
+  , danglingProblems .declassifier (A.principals.map Principal.id)
+      (A.declassifiers.map Declassifier.approver)
+  , duplicateProblems .connectorProtocol (A.connectorProtocols.map ConnectorProtocol.connector)
+  , danglingProblems .connectorProtocol (A.connectors.map Connector.id)
+      (A.connectorProtocols.map ConnectorProtocol.connector)
+  , danglingProblems .connectorProtocol (A.connectors.map Connector.id)
+      (A.connectorProtocols.filterMap ConnectorProtocol.compensatingConnector)
+  , duplicateProblems .attester (A.attesters.map Attester.id)
   ]
 
 /-- All structural validation problems, including kernel violations. -/

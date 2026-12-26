@@ -268,6 +268,15 @@ def DuplicateEntitySpec (A : Architecture) : EntitySort → Id → Prop
   | .waiver, id =>
       id ∈ A.waivers.map Waiver.id ∧
         (A.waivers.map Waiver.id).count id > 1
+  | .declassifier, id =>
+      id ∈ A.declassifiers.map Declassifier.connector ∧
+        (A.declassifiers.map Declassifier.connector).count id > 1
+  | .connectorProtocol, id =>
+      id ∈ A.connectorProtocols.map ConnectorProtocol.connector ∧
+        (A.connectorProtocols.map ConnectorProtocol.connector).count id > 1
+  | .attester, id =>
+      id ∈ A.attesters.map Attester.id ∧
+        (A.attesters.map Attester.id).count id > 1
   | _, _ => False
 
 def DanglingReferenceSpec (A : Architecture) : EntitySort → Id → Prop
@@ -340,6 +349,16 @@ def DanglingReferenceSpec (A : Architecture) : EntitySort → Id → Prop
   | .waiver, id =>
       id ∈ A.waivers.map Waiver.owner ∧
         id ∉ A.principals.map Principal.id
+  | .declassifier, id =>
+      (id ∈ A.declassifiers.map Declassifier.connector ∧
+          id ∉ A.connectors.map Connector.id) ∨
+        (id ∈ A.declassifiers.map Declassifier.approver ∧
+          id ∉ A.principals.map Principal.id)
+  | .connectorProtocol, id =>
+      (id ∈ A.connectorProtocols.map ConnectorProtocol.connector ∧
+          id ∉ A.connectors.map Connector.id) ∨
+        (id ∈ A.connectorProtocols.filterMap ConnectorProtocol.compensatingConnector ∧
+          id ∉ A.connectors.map Connector.id)
   | _, _ => False
 
 def InvalidConstraintSpec (A : Architecture) : ConstraintCode → Id → Prop

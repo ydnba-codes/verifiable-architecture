@@ -365,6 +365,34 @@ structure RuntimeObservation where
   digest : Option String := none
   deriving DecidableEq, Repr, Inhabited, ToJson, FromJson
 
+structure Declassifier where
+  connector : Id
+  maxSourceClassification : DataClassification
+  targetClassification : DataClassification
+  approver : Id
+  expiresAt : Nat
+  deriving DecidableEq, Repr, Inhabited, ToJson, FromJson
+
+inductive DeliveryGuarantee where
+  | atMostOnce
+  | atLeastOnce
+  | exactlyOnce
+  deriving DecidableEq, Repr, Inhabited, ToJson, FromJson
+
+structure ConnectorProtocol where
+  connector : Id
+  delivery : DeliveryGuarantee
+  idempotent : Bool
+  ordered : Bool
+  compensatingConnector : Option Id := none
+  deriving DecidableEq, Repr, Inhabited, ToJson, FromJson
+
+structure Attester where
+  id : Id
+  publicKey : String
+  algorithm : String
+  deriving DecidableEq, Repr, Inhabited, ToJson, FromJson
+
 /-- A finite architecture description: the relational carrier of the kernel theory,
 with typed modules, deployment domains, security, evidence provenance,
 governance, quantitative thresholds, and evolution metadata. -/
@@ -414,6 +442,9 @@ structure Architecture where
   lifecycle : List LifecycleRecord := []
   migrations : List Migration := []
   waivers : List Waiver := []
+  declassifiers : List Declassifier := []
+  connectorProtocols : List ConnectorProtocol := []
+  attesters : List Attester := []
   deriving DecidableEq, Repr, Inhabited, ToJson, FromJson
 
 end Architecture

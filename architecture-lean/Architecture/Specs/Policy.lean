@@ -8,6 +8,9 @@ import Architecture.Specs.Quantitative
 import Architecture.Specs.Governance
 import Architecture.Specs.Evidence
 import Architecture.Specs.Runtime
+import Architecture.Specs.InformationFlow
+import Architecture.Specs.Protocols
+import Architecture.Specs.Attestation
 
 namespace Architecture
 
@@ -209,6 +212,19 @@ def RawPolicyViolationSpec (P : PolicyProfile) (A : Architecture)
     ∃ a, (a ∈ A.assessments ∧
       ((a.artifactDigest = none ∨ a.commit = none) ∨ a.issuer = none)) ∧
         v = .unboundEvidence a) ∨
+  (P.requireInformationFlow = true ∧
+    ∃ w, (∃ sc ∈ A.dataClassifications,
+      w.store = sc.store ∧ w.storeClassification = sc.classification ∧
+        ClearanceForSpec A w.sinkComponent (some w.sinkClearance) ∧
+        w.sinkClearance.rank < sc.classification.rank ∧
+        ∃ u ∈ storeReaders A sc.store, ∃ k, k ≤ A.components.length + 1 ∧
+          FlowReachesIn A sc.classification.rank k u w.sinkComponent) ∧
+      v = .transitiveFlowViolation w) ∨
+  (P.requireProtocolSafety = true ∧
+    ∃ pv, ProtocolViolationSpec A pv ∧ v = .protocolViolation pv) ∨
+  (P.requireCryptographicAttestation = true ∧
+    ∃ a, (a ∈ A.assessments ∧ assessmentSignatureValid A a = false) ∧
+      v = .unverifiedAttestation a) ∨
   CoverageShortfallAt v .components P.minComponents A.components.length ∨
   CoverageShortfallAt v .goals P.minGoals A.goals.length ∨
   CoverageShortfallAt v .scenarios P.minScenarios A.scenarios.length ∨
@@ -239,6 +255,8 @@ theorem mem_rawPolicyViolations_iff (P : PolicyProfile) (A : Architecture)
     SecurityProof.mem_dataAccessViolations_iff,
     SecurityProof.mem_unauthorizedCrossZoneConnectors_iff,
     QuantitativeProof.mem_quantitativeIssues_iff,
+    mem_transitiveFlowViolations_iff, mem_protocolViolations_iff,
+    mem_unverifiedAttestationAssessments_iff,
     mem_coverageCheck_iff, Option.isNone_iff_eq_none, Bool.or_eq_true,
     List.mem_filter, List.mem_append, List.mem_flatten] using h
   · intro h
@@ -257,6 +275,8 @@ theorem mem_rawPolicyViolations_iff (P : PolicyProfile) (A : Architecture)
     SecurityProof.mem_dataAccessViolations_iff,
     SecurityProof.mem_unauthorizedCrossZoneConnectors_iff,
     QuantitativeProof.mem_quantitativeIssues_iff,
+    mem_transitiveFlowViolations_iff, mem_protocolViolations_iff,
+    mem_unverifiedAttestationAssessments_iff,
     mem_coverageCheck_iff, Option.isNone_iff_eq_none, Bool.or_eq_true,
     List.mem_filter, List.mem_append, List.mem_flatten] using h
 
