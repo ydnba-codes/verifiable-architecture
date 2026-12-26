@@ -14,6 +14,16 @@ The library separates fresh evidence from invalid evidence. `invalidAssessments 
 
 ## Verdicts and goal status
 
+```mermaid
+flowchart LR
+    Raw["Raw Assessments"] --> Prov{"Provenance valid?\nsource declared &\nversion == modelVersion &\nrecordedAt <= asOf <= expiresAt"}
+    Prov -->|"no"| Inv["invalidAssessments\n(ignored by goals)"]
+    Prov -->|"yes"| Scen["scenarioAssessments"]
+    Scen -->|"any fail"| Viol["Goal: VIOLATED"]
+    Scen -->|"no fail & all scenarios pass"| Sat["Goal: SATISFIED"]
+    Scen -->|"no pass yet / unknown"| Unv["Goal: UNVERIFIED"]
+```
+
 For a scenario, the library asks two simple questions. Is there a valid passing assessment? Is there a valid failing assessment? If both exist, the scenario has an evidence conflict. If there is a pass and no fail, the scenario is satisfied. If there is neither a pass nor a fail, the scenario is unverified. Missing assessments and `unknown` verdicts do not count as success.
 
 A goal status is derived from its scenarios. If any attached scenario has a failure, the goal is `violated`. This is true even if another scenario passes, because the failure contradicts the goal. If there are no failures and at least one attached scenario, and every attached scenario is satisfied, the goal is `satisfied`. Otherwise the goal is `unverified`. The third case covers a goal with no scenario, a goal with only unknown verdicts, and a goal whose evidence is stale or invalid.
@@ -59,6 +69,25 @@ Every passing assessment must carry a value that meets the threshold. One good m
 Weighted analysis is separate from Boolean alignment. It uses natural-number intervals. A `GoalWeight` assigns an integer weight to a goal. A `PartialScore` gives a lower and upper bound for an option on a goal. `utilityLower` sums `low * weight` across declared goals, and `utilityUpper` sums `high * weight`. Missing scores or weights contribute zero.
 
 `robustlyDominates S better worse` holds when the option IDs differ, the better option's lower utility is at least the worse option's upper utility, and the better option's upper utility is strictly greater. That strictness keeps identical intervals and upper-utility ties from being reported as dominance. `weightedChosenDominatedBy` reports options that robustly dominate the chosen option. `weightedFrontier` reports options not robustly dominated by another option. Both outputs are included in the trade-study gate report.
+
+```text
+Option utility intervals [utilityLower, utilityUpper] (from Examples.Weighted):
+
+  a:  [0]                                           (robustly dominated by b and c)
+  b:            [10 ======================== 20]    (frontier: overlaps c)
+  c:                  [14 ==== 16]                  (frontier: overlaps b)
+      +----+----+----+----+----+----+----+----+
+      0    4    8   10   14   16   20
+```
+
+```mermaid
+xychart-beta
+    title "Weighted Utility Bounds (Examples.Weighted)"
+    x-axis ["Option a", "Option b", "Option c"]
+    y-axis "Weighted Utility" 0 --> 22
+    bar [0, 10, 14]
+    line [0, 20, 16]
+```
 
 ## Reading a trade report
 

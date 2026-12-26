@@ -8,6 +8,21 @@ The axioms are deliberately modest. They do not say that your architecture is go
 
 An `Architecture` is a record of finite lists over identifiers. An identifier is a `String`, but in the docs we call it an `Id` so its role is clear. Every field has a default: lists start empty, optional values start as `none`, and numbers start at `0`. That means an empty record is a valid Lean value even though it fails the non-vacuity axiom.
 
+```mermaid
+erDiagram
+    COMPONENT ||--|| OWNER : "componentOwners (1:1)"
+    COMPONENT ||--o{ PORT : "owns"
+    PORT ||--o{ CONNECTOR : "required -> provided"
+    COMPONENT ||--o{ DATA_STORE : "storeOwners (1:1 writer)"
+    COMPONENT }o--o{ DATA_STORE : "reads"
+    COMPONENT }o--|{ DEPLOYMENT_UNIT : "placements (>=1)"
+    GOAL ||--|| OWNER : "goalOwners (1:1)"
+    GOAL ||--|{ SCENARIO : "measurable by (>=1)"
+    SCENARIO ||--|{ FITNESS_FUNCTION : "verified by (>=1)"
+    SCENARIO ||--o{ ASSESSMENT : "observed via"
+    DECISION ||--|| OWNER : "decisionOwners (1:1)"
+```
+
 The core lists describe the parts most teams recognize immediately. `components` names the runtime or logical pieces. `componentOwners` maps each component to an owner. `ports` names the interfaces a component provides or requires. `connectors` joins a required port on a client to a provided port on a server, with a mode of `sync` or `async`.
 
 Data gets its own small graph. `stores` names durable stores. `storeOwners` assigns each store to one component. `writes` records which component writes to which store, and `reads` records which component reads from which store. The model does not try to represent schemas, queries, or transactions. It represents ownership and direct access.
