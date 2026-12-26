@@ -127,31 +127,20 @@ NOW="$(date +%s)"
 |---|---|
 | **Lean 4 Kernel (637 theorems)** | Consistency & mutual independence of all 10 axioms; reflection (`Bool ↔ Prop`) for every semantic layer; unbounded walk completeness for module cycles, transitive IFC leaks, and sync deadlocks; write-sovereignty preservation under refinement and conformance; safe expand-contract migrations. |
 | **Boundary Tests (510+ assertions)** | Strict JSON key checking, default merging, NIST SHA-256 & RFC 4231 HMAC-SHA256 vectors, CLI envelopes, SARIF/JUnit, waivers, baselines, extractors, and CEGIS synthesis. |
-| **Outside the Checker** | Asymmetric signatures (Ed25519/Sigstore), honesty of external telemetry collectors, and dynamic runtime behavior inside component code. See [Soundness and Limits](architecture-lean/docs/03-soundness-and-limits.md). |
+| **Outside the Checker** | Asymmetric signatures (Ed25519/Sigstore), honesty of external telemetry collectors, and dynamic runtime behavior inside component code. See [Soundness, API & Extending](architecture-lean/docs/06-soundness-api-and-extending.md). |
 
 ---
 
 ## Documentation
 
-Twelve chapters live in `architecture-lean/docs/`:
+Six focused chapters in `architecture-lean/docs/`, ordered from day-one usage to formal proofs and internals:
 
-**Using the checker**
-1. [Kernel Axioms](architecture-lean/docs/01-axioms.md) — carrier ER diagram and the 10 universal rules
-2. [Consistency and Independence](architecture-lean/docs/02-consistency-and-independence.md) — why the axioms are satisfiable and non-redundant
-3. [Soundness and Limits](architecture-lean/docs/03-soundness-and-limits.md) — exact proof boundary
-4. [Evidence and Trade-offs](architecture-lean/docs/04-evidence-and-tradeoffs.md) — 3-valued goal logic, Pareto dominance, interval utilities
-5. [Coverage](architecture-lean/docs/05-coverage.md) — what the model checks vs. leaves out
-6. [JSON, CLI, and Policy](architecture-lean/docs/06-json-cli-policy.md) — commands, profiles, waivers, baselines, reconciliation
-
-**Mathematics & formal proofs**
-7. [API Reference](architecture-lean/docs/07-api-reference.md) — every Lean module, definition, and theorem
-8. [Extending the Library](architecture-lean/docs/08-extending.md) — adding fields, checks, policies, or axioms safely
-9. [Mathematical Foundations](architecture-lean/docs/09-mathematical-foundations.md) — multi-sorted structure, Boolean reflection, pigeonhole walk-completeness, TCB
-10. [Information Flow, Protocols, and Evolution](architecture-lean/docs/10-information-flow-protocols-and-evolution.md) — DIFC non-interference, sync deadlock freedom, refinement, zero-downtime migrations
-
-**Compiler, extractors & synthesizer**
-11. [Cryptography, Codegen, and Conformance](architecture-lean/docs/11-cryptography-codegen-and-conformance.md) — SHA-256/HMAC, gate-enforced `emit`, extractors, lossless conformance round-trip
-12. [Synthesizer and Architecture Walkthrough](architecture-lean/docs/12-synthesizer-and-architecture-walkthrough.md) — CSP/CEGIS solver, full repo map, copy-pasteable end-to-end walkthrough
+1. [Getting Started & CLI Guide](architecture-lean/docs/01-getting-started.md) — install, commands, exit codes, SARIF, and a 5-minute end-to-end walkthrough
+2. [The Model & Kernel Math](architecture-lean/docs/02-the-model-and-math.md) — carrier ER diagram, 10 axioms, consistency/independence, `Bool ↔ Prop` reflection, and the pigeonhole walk-completeness proof
+3. [Evidence, Trade-Offs & Policies](architecture-lean/docs/03-evidence-tradeoffs-and-policies.md) — provenance filtering, 3-valued goal logic, Pareto & interval utility charts, profiles, waivers, and baselines
+4. [Security, Protocols, Evolution & Cryptography](architecture-lean/docs/04-security-protocols-and-evolution.md) — transitive DIFC non-interference, sync deadlock freedom, refinement, expand-contract migrations, and pure Lean SHA-256/HMAC-SHA256
+5. [The Verified Software Factory](architecture-lean/docs/05-factory-codegen-extractors-synthesizer.md) — gate-enforced `emit` compiler, deterministic extractors, conformance round-trip, runtime reconciliation, and the CSP/CEGIS synthesizer
+6. [Soundness, API Reference & Extending](architecture-lean/docs/06-soundness-api-and-extending.md) — TCB boundary diagram, coverage matrix, complete Lean API map, and contributor checklist
 
 See also the [Lean library README](architecture-lean/README.md).
 

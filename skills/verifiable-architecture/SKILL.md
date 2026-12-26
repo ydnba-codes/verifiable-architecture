@@ -139,6 +139,6 @@ Do not say an architecture is simply verified. Under `--verified`, symmetric HMA
 
 ## Change the library
 
-Read `architecture-lean/docs/08-extending.md` before changing the Lean library. Never add Lean `axiom`, `sorry`, `admit`, or `native_decide`. Every `Architecture` field must have a default, and every module under `Architecture/` must be imported from `Architecture.lean`. JSON-visible changes need strict validators, default templates, closed schemas, fixtures, tests, and docs. Kernel changes need consistency and independence witnesses and an update to `scripts/AxiomAudit.lean`.
+Read `architecture-lean/docs/06-soundness-api-and-extending.md` before changing the Lean library. Never add Lean `axiom`, `sorry`, `admit`, or `native_decide`. Every `Architecture` field must have a default, and every module under `Architecture/` must be imported from `Architecture.lean`. JSON-visible changes need strict validators, default templates, closed schemas, fixtures, tests, and docs. Kernel changes need consistency and independence witnesses and an update to `scripts/AxiomAudit.lean`.
 
 Run `python3 architecture-lean/scripts/check_schemas.py`, `python3 architecture-lean/scripts/check_doc_links.py`, and `cd architecture-lean && ./scripts/verify.sh` after changing the library.
