@@ -13,7 +13,7 @@ def main() -> int:
         return 2
     base, head = sys.argv[1], sys.argv[2]
     proc = subprocess.run(
-        ["git", "log", "--merges", "--invert-grep", "--format=%H%x00%B%x00", f"{base}..{head}"],
+        ["git", "log", "--no-merges", "--format=%H%x00%B%x00", f"{base}..{head}"],
         text=True,
         capture_output=True,
     )

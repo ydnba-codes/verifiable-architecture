@@ -7,8 +7,49 @@ const os = require('node:os');
 const path = require('node:path');
 
 function input(name) {
-  const key = name.replace(/[- ]/g, '_').toUpperCase();
-  return (process.env[`INPUT_${key}`] || '').trim();
+  const exactKey = `INPUT_${name.replace(/ /g, '_').toUpperCase()}`;
+  const normalizedKey = `INPUT_${name.replace(/[- ]/g, '_').toUpperCase()}`;
+  const value = process.env[exactKey] !== undefined ? process.env[exactKey] : process.env[normalizedKey];
+  return (value || '').trim();
+}
+
+function splitArgs(value) {
+  if (!value) return [];
+  const args = [];
+  let current = '';
+  let quote = null;
+  let hasContent = false;
+  for (let i = 0; i < value.length; i += 1) {
+    const ch = value[i];
+    if (quote) {
+      if (ch === quote) {
+        quote = null;
+      } else if (quote === '"' && ch === '\\' && i + 1 < value.length) {
+        i += 1;
+        current += value[i];
+      } else {
+        current += ch;
+      }
+    } else if (ch === "'" || ch === '"') {
+      quote = ch;
+      hasContent = true;
+    } else if (ch === '\\' && i + 1 < value.length) {
+      i += 1;
+      current += value[i];
+      hasContent = true;
+    } else if (/\s/.test(ch)) {
+      if (hasContent) {
+        args.push(current);
+        current = '';
+        hasContent = false;
+      }
+    } else {
+      current += ch;
+      hasContent = true;
+    }
+  }
+  if (hasContent) args.push(current);
+  return args;
 }
 
 function fail(message) {
@@ -107,7 +148,7 @@ async function main() {
   if (input('baseline')) args.push('--baseline', input('baseline'));
   if (input('max-age')) args.push('--max-observation-age', input('max-age'));
   if (input('output')) args.push('--output', input('output'));
-  for (const extra of input('args').split(/\s+/).filter(Boolean)) args.push(extra);
+  for (const extra of splitArgs(input('args'))) args.push(extra);
 
   const result = spawnSync(binary, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   if (result.error) fail(result.error.message);
@@ -126,4 +167,8 @@ async function main() {
   process.exit(result.status ?? 1);
 }
 
-main().catch((error) => fail(error && error.message ? error.message : String(error)));
+if (require.main === module) {
+  main().catch((error) => fail(error && error.message ? error.message : String(error)));
+} else {
+  module.exports = { input, splitArgs, annotate, summary };
+}

@@ -22,12 +22,27 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Check tag matches package and CLI version
+      - name: Check tag matches package, action, and CLI version
         shell: bash
         run: |
           version="$(sed -n 's/^version = "\(.*\)"/\1/p' architecture-lean/lakefile.toml)"
           if [ "v${version}" != "${GITHUB_REF_NAME}" ]; then
             echo "tag ${GITHUB_REF_NAME} does not match lakefile version ${version}" >&2
+            exit 1
+          fi
+          action_version="$(awk '
+            /^  version:[[:space:]]*$/ { in_version=1; next }
+            in_version && /^  [^[:space:]]+:/ { in_version=0 }
+            in_version && /^[[:space:]]+default:/ {
+              sub(/^[[:space:]]+default:[[:space:]]*/, "")
+              gsub(/"/, "")
+              gsub(/[[:space:]]+$/, "")
+              print
+              exit
+            }
+          ' action.yml | tr -d '\r')"
+          if [ "v${action_version}" != "${GITHUB_REF_NAME}" ]; then
+            echo "tag ${GITHUB_REF_NAME} does not match action.yml version ${action_version}" >&2
             exit 1
           fi
           grep -q "toolVersion : String := \"${version}\"" architecture-lean/CheckMain.lean
@@ -111,6 +126,13 @@ jobs:
           cp "${{ steps.asset.outputs.binary }}" "../dist/${{ steps.asset.outputs.asset }}"
           "./${{ steps.asset.outputs.binary }}" --version
 
+      - name: Verify proofs, axiom audit, schemas, and CLI
+        shell: bash
+        run: |
+          cd architecture-lean
+          export PATH="$HOME/.elan/bin:$PATH"
+          ./scripts/verify.sh
+
       - name: Upload binary artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -147,6 +169,8 @@ jobs:
           "$PY" - <<'PY'
           import hashlib, json, pathlib, os
           version = os.environ["GITHUB_REF_NAME"].lstrip("v")
+          toolchain = pathlib.Path('../architecture-lean/lean-toolchain').read_text().strip()
+          lean_version = toolchain.split(':', 1)[1] if ':' in toolchain else toolchain
           files = []
           for p in sorted(pathlib.Path('.').glob('architecture-check-*')):
               b = p.read_bytes()
@@ -167,7 +191,25 @@ jobs:
                       "licenses": [{"license": {"id": "LicenseRef-MITNC-1.0"}}],
                   }
               },
-              "components": [],
+              "components": [
+                  {
+                      "type": "application",
+                      "name": "architecture-check",
+                      "version": version,
+                      "licenses": [{"license": {"id": "LicenseRef-MITNC-1.0"}}],
+                      "properties": [
+                          {"name": "artifacts", "value": ", ".join(f["path"] for f in files)}
+                      ],
+                  },
+                  {
+                      "type": "framework",
+                      "name": "lean4",
+                      "version": lean_version,
+                      "properties": [
+                          {"name": "toolchain", "value": toolchain}
+                      ],
+                  },
+              ],
               "properties": [
                   {"name": "artifact-files", "value": json.dumps(files, separators=(",", ":"))}
               ],

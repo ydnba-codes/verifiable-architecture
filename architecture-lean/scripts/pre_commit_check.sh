@@ -22,13 +22,17 @@ fi
 AS_OF="$(date +%s)"
 status=0
 for file in "$@"; do
-  # Only validate files that look like architecture models. Trade studies use
-  # validate-trade explicitly; other JSON files are skipped.
-  if ! grep -q '"components"' "$file" 2>/dev/null; then
-    continue
-  fi
-  if ! "$CLI" validate-architecture "$file" --as-of "$AS_OF" --format pretty; then
-    status=1
+  [ -f "$file" ] || continue
+  # Trade studies contain both "options" and "architecture"; architecture
+  # models contain "components". Other JSON files are skipped.
+  if grep -q '"options"' "$file" 2>/dev/null && grep -q '"architecture"' "$file" 2>/dev/null; then
+    if ! "$CLI" validate-trade "$file" --as-of "$AS_OF" --format pretty; then
+      status=1
+    fi
+  elif grep -q '"components"' "$file" 2>/dev/null; then
+    if ! "$CLI" validate-architecture "$file" --as-of "$AS_OF" --format pretty; then
+      status=1
+    fi
   fi
 done
 exit "$status"

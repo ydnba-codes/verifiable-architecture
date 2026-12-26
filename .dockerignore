@@ -1,0 +1,6 @@
+.git
+architecture-lean/.lake
+software-architecture-field-guide
+node_modules
+__pycache__
+**/__pycache__
