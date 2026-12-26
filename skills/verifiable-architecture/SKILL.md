@@ -1,6 +1,6 @@
 ---
 name: verifiable-architecture
-description: Model, validate, gate, synthesize, emit, and reconcile a software architecture with the Verifiable Architecture Lean checker. Use for architecture JSON, evidence/waiver/policy checks, trade studies, runtime reconciliation, verified profiles, code generation, conformance, migration checks, or library changes.
+description: Model, validate, gate, synthesize, align code with, and reconcile a software architecture with the Verifiable Architecture Lean checker. Use for architecture JSON, evidence/waiver/policy checks, trade studies, runtime reconciliation, verified profiles, conformance, refinement/migration checks, keeping implementation code aligned with the architecture, or library changes.
 ---
 
 # Verifiable Architecture
@@ -86,17 +86,13 @@ Observations are a JSON array. Each item needs `component`, `unit`, and `artifac
 
 Reconciliation checks placement coverage, per-component versions and digests, environment labels, duplicate and conflicting observations, missing sources, missing timestamps, future timestamps, and stale observations. `clean` requires the policy gate to accept and the issue list to be empty. Exit `0` only when clean.
 
-## Verify, emit, and check evolution
+## Verify, align code, and check evolution
 
-New commands cover the verified software factory:
+Additional commands check higher-assurance properties and evolution:
 
 ```bash
 # Structural/behavioral/attestation verification layers
 ./architecture-check validate-architecture architecture.json --as-of "$NOW" --verified
-
-# Downward compilation (strictly from gate-accepted architectures)
-./architecture-check emit architecture.json --as-of "$NOW" --verified \
-  --out-dir generated --target all   # k8s|sql|typescript|rust|openapi|tests|all
 
 # Code/IaC conformance, compositional refinement, expand-contract migrations
 ./architecture-check check-conformance architecture.json extracted.json
@@ -110,22 +106,18 @@ New commands cover the verified software factory:
 ./architecture-check explain transitiveFlowViolation
 ```
 
-`emit` generates Kubernetes `NetworkPolicy` and `Deployment` manifests (with `topologySpreadConstraints` and `podAntiAffinity`), SQL single-writer RBAC DDL, TypeScript/Rust port scaffolds, OpenAPI 3.1 stubs, and fitness-harness specs. `check-conformance` compares extracted code/IaC facts with a verified spec, `check-refinement` checks write-sovereignty preservation under a mapping, and `check-migration` checks each step for breaking port/contract changes and unmigrated store ownership. `sign-evidence` supports `hmac-sha256` and `sha256-envelope` with a shared secret.
+`check-conformance` compares extracted code/IaC facts with a verified spec, `check-refinement` checks write-sovereignty preservation under a mapping, and `check-migration` checks each step for breaking port/contract changes and unmigrated store ownership. `sign-evidence` supports `hmac-sha256` and `sha256-envelope` with a shared secret.
 
 Zero-dependency Python tools extend the workflow. `python3 tools/extractors/extract_all.py --repo . --out extracted.json [--openapi ... --k8s ...]` extracts Python/TS/Rust/Go code facts, SQL/annotations, K8s YAML, and OpenAPI 3.x. `python3 tools/synthesizer/synthesize.py --requirements reqs.json --out architecture.json [--verify-with ./architecture-check]` performs backtracking CSP placement and gateway synthesis with Pareto/robust-dominance analysis and a CEGIS loop against `architecture-check`.
 
-## Verified Software Factory Loop
+## Develop code aligned with the architecture
 
-Run the loop end to end and report each stage's real result:
+This library does not generate code, and passing the architecture gate does not verify implementation code. When implementing features in a repository that has an `architecture.json`, use this skill during development:
 
-1. `synthesize.py` — synthesize an architecture from requirements (optionally CEGIS-verified against `architecture-check`).
-2. `validate-architecture --verified` — gate the model with information-flow, protocol, and attestation checks.
-3. `emit` — compile only an accepted model into K8s, SQL RBAC, port scaffolds, OpenAPI, and fitness harnesses.
-4. Implement behind the generated ports.
-5. `extract_all.py` — extract code, SQL, K8s, and OpenAPI facts into JSON.
-6. `check-conformance` — verify extracted facts against the accepted spec.
-7. `sign-evidence` — sign evidence assessments (HMAC-SHA256 or SHA-256 envelope).
-8. `reconcile-architecture` — compare runtime observations with the model and gate again.
+1. Read `architecture.json` before editing code: respect declared component boundaries, module layers, allowed dependencies, single-writer store ownership, port contracts, trust zones, and protocols.
+2. When a change genuinely requires a new component, port, store access, or contract version, update `architecture.json` deliberately and re-run `validate-architecture` (plus `check-migration` for rollout compatibility) before shipping.
+3. Run `tools/extractors/extract_all.py` and `check-conformance` (and `reconcile-architecture` when telemetry is available) to catch structural drift.
+4. Report honestly: keeping code aligned with a verified architecture reduces drift, but gives **no formal guarantee** that the written code itself is verified or bug-free.
 
 ## Format the output
 
@@ -135,7 +127,7 @@ Use `--format json` for the deterministic report envelope. It includes the schem
 
 Name the profile, trusted time, and object being checked. Good phrasing is "passes the strict policy gate on the submitted model at `asOf`", "aligned under provenance-valid recorded evidence", "no forced trade-off among the listed options", or "reconciliation clean under supplied observations".
 
-Do not say an architecture is simply verified. Under `--verified`, symmetric HMAC-SHA256 and SHA-256 envelope signatures are checked against declared attesters; asymmetric Ed25519/Sigstore signatures still require an external verifier. Evidence binding fields are checked for presence and consistency, source extraction comes from the optional external extractor tools rather than Lean parsing, and authenticated telemetry and unmodeled properties stay outside the checker.
+Do not say an architecture or codebase is simply verified. Under `--verified`, symmetric HMAC-SHA256 and SHA-256 envelope signatures are checked against declared attesters; asymmetric Ed25519/Sigstore signatures still require an external verifier. Evidence binding fields are checked for presence and consistency, source extraction comes from the optional external extractor tools rather than Lean parsing, code generation is intentionally absent, and written code itself is not formally verified by this tool.
 
 ## Change the library
 

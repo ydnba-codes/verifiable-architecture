@@ -27,13 +27,11 @@ flowchart TD
     K["Kernel/\nSyntax (47 fields) · Axioms (10)\nWitness · Consistency · Independence"]
     S["Semantics/ (19 modules)\nEvidence · Diagnostics · Validation · Modules · Contracts\nDeployment · Security · Quantitative · Governance · Runtime\nTradeoffs · Weighted · InformationFlow · Protocols\nRefinement · Conformance · Attestation · Policy"]
     Sp["Specs/ (17 modules)\nIndependent Prop Specs &\nReflection / Completeness Proofs"]
-    C["Codegen/Emit.lean\nK8s · SQL · TS · Rust · OpenAPI · Tests"]
     IO["IO/\nJson.lean · Sha256.lean"]
     CLI["CheckMain.lean\n(architecture-check)"]
     Ex["Examples/\nWorked Witnesses & decide Tests"]
 
     K --> S --> Sp
-    S --> C --> CLI
     S --> IO --> CLI
     K --> Ex
     S --> Ex
@@ -42,17 +40,17 @@ flowchart TD
 | Metric | Value |
 |---|---|
 | Lean toolchain / external deps | Lean `4.37.1` · **0** external packages (pure `Std`) |
-| Lean files / `Architecture` modules | 53 files · 49 reachable modules |
-| Machine-checked theorems | **637** (`0` `sorry`, `0` custom `axiom`, `0` `native_decide`) |
+| Lean files / `Architecture` modules | 52 files · 48 reachable modules |
+| Machine-checked theorems | **634** (`0` `sorry`, `0` custom `axiom`, `0` `native_decide`) |
 | Axiom-audited declarations | **132** (all within `{propext, Classical.choice, Quot.sound}`) |
-| Schema & CLI contract assertions | **510** (`scripts/check_schemas.py`) |
+| Schema & CLI contract assertions | Verified by `scripts/check_schemas.py` |
 
 ```mermaid
 xychart-beta
-    title "Machine-Checked Theorems by Layer (637 total, 0 sorry)"
-    x-axis ["Kernel", "Semantics", "Specs", "Examples", "IO/Codegen"]
+    title "Machine-Checked Theorems by Layer (634 total, 0 sorry)"
+    x-axis ["Kernel", "Semantics", "Specs", "Examples", "IO"]
     y-axis "Theorems" 0 --> 350
-    bar [24, 219, 311, 77, 6]
+    bar [24, 219, 311, 77, 3]
 ```
 
 ## Embedding in Lean
@@ -66,7 +64,7 @@ open Architecture
 #eval analyzeTradeStudy Architecture.Examples.Assurance.variantStudy
 ```
 
-Proof-carrying entry points `checkArchitecture` and `checkTradeStudy` return wrappers proving their validation problem list is empty. `emitChecked` compiles directly from a `CheckedArchitecture`.
+Proof-carrying entry points `checkArchitecture` and `checkTradeStudy` return wrappers proving their validation problem list is empty.
 
 ## Documentation (6 Chapters)
 
@@ -74,5 +72,5 @@ Proof-carrying entry points `checkArchitecture` and `checkTradeStudy` return wra
 2. [The Model & Kernel Math](docs/02-the-model-and-math.md) — 47-field carrier, 10 axioms, consistency/independence, `Bool ↔ Prop` reflection, walk-completeness proof
 3. [Evidence, Trade-Offs & Policies](docs/03-evidence-tradeoffs-and-policies.md) — provenance, 3-valued goal logic, Pareto/interval trade studies, profiles, waivers, baselines
 4. [Security, Protocols, Evolution & Cryptography](docs/04-security-protocols-and-evolution.md) — transitive DIFC, sync deadlock freedom, refinement, expand-contract migrations, SHA-256/HMAC
-5. [The Verified Software Factory](docs/05-factory-codegen-extractors-synthesizer.md) — `emit`, extractors, conformance round-trip, runtime reconciliation, CSP/CEGIS synthesizer
+5. [Extractors, Conformance & Synthesizer](docs/05-extractors-conformance-and-synthesizer.md) — deterministic extractors, conformance checking, runtime reconciliation, CSP/CEGIS synthesizer, and scope limits
 6. [Soundness, API Reference & Extending](docs/06-soundness-api-and-extending.md) — TCB diagram, coverage matrix, complete Lean API map, contributor checklist

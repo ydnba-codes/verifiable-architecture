@@ -18,7 +18,6 @@ def usage : String :=
   "  architecture-check reconcile-architecture FILE OBSERVATIONS --as-of UNIX [options]\n" ++
   "  architecture-check show-policy [--minimal|--standard|--strict|--verified]\n" ++
   "  architecture-check init [--output FILE]\n" ++
-  "  architecture-check emit FILE --as-of UNIX --out-dir DIR [options]\n" ++
   "  architecture-check check-conformance SPEC_FILE EXTRACTED_FILE [options]\n" ++
   "  architecture-check check-refinement CONCRETE_FILE ABSTRACT_FILE MAP_FILE [options]\n" ++
   "  architecture-check check-migration FILE1 FILE2 [FILE3 ...] [options]\n" ++
@@ -28,8 +27,6 @@ def usage : String :=
   "options:\n" ++
   "  --minimal | --standard | --strict | --verified   Policy preset (default: standard)\n" ++
   "  --profile NAME                     Select minimal, standard, strict, or verified\n" ++
-  "  --target TARGET                    Emit target: k8s|sql|typescript|rust|openapi|tests|all (default: all)\n" ++
-  "  --out-dir DIR                      Output directory for emit\n" ++
   "  --key SECRET                       Signing key for sign-evidence\n" ++
   "  --algorithm ALG                    Signing algorithm: hmac-sha256|sha256-envelope\n" ++
   "  --policy FILE                      Custom policy JSON overlaid on standard\n" ++
@@ -55,9 +52,6 @@ def commandHelp (cmd : String) : String :=
       "usage: architecture-check reconcile-architecture FILE OBSERVATIONS --as-of UNIX [--minimal|--standard|--strict|--policy FILE] [--format json|pretty|junit] [--output FILE] [--max-observation-age SECONDS] [--allow-unknown-fields]\n\nReconciles runtime observations against the model and requires the policy gate to accept."
   | "init" =>
       "usage: architecture-check init [--output FILE]\n\nWrites a strict-schema starter Architecture JSON (passes the standard gate with --as-of 10)."
-  | "emit" =>
-      "usage: architecture-check emit FILE --as-of UNIX --out-dir DIR [--target k8s|sql|typescript|rust|openapi|tests|all] [--minimal|--standard|--strict|--verified|--policy FILE] [--allow-unknown-fields]\n\n" ++
-      "Emits code/generated artifacts from an Architecture JSON model. Refuses (exit 1, \"emitted\": false) if the selected policy gate does not accept the architecture."
   | "check-conformance" =>
       "usage: architecture-check check-conformance SPEC_FILE EXTRACTED_FILE [--format json|pretty] [--output FILE] [--allow-unknown-fields]\n\n" ++
       "Checks extracted architecture facts against a specification architecture and reports any undeclared components, dependencies, store accesses, ports, or contract drift."
@@ -88,8 +82,6 @@ structure CliOptions where
   maxObservationAge : Nat := 3600
   baseline : Option String := none
   writeBaseline : Option String := none
-  target : String := "all"
-  outDir : Option String := none
   signKey : Option String := none
   algorithm : String := "hmac-sha256"
   positional : List String := []
@@ -153,16 +145,6 @@ def parseOptions : List String → Except String CliOptions
         | none => .error s!"--max-observation-age expects a non-negative integer, got '{v}'"
       let o ← parseOptions rest
       pure { o with maxObservationAge := n }
-  | "--target" :: [] => .error "option --target requires a value"
-  | "--target" :: t :: rest => do
-      if !(["k8s", "sql", "typescript", "rust", "openapi", "tests", "all"].contains t) then
-        .error s!"invalid target '{t}' (expected k8s, sql, typescript, rust, openapi, tests, or all)"
-      let o ← parseOptions rest
-      pure { o with target := t }
-  | "--out-dir" :: [] => .error "option --out-dir requires a value"
-  | "--out-dir" :: dir :: rest => do
-      let o ← parseOptions rest
-      pure { o with outDir := some dir }
   | "--key" :: [] => .error "option --key requires a value"
   | "--key" :: secret :: rest => do
       let o ← parseOptions rest
@@ -718,16 +700,6 @@ def runShowPolicy (args : List String) : IO UInt32 := do
             | .error message => emitError cmd "IO_ERROR" message 3
             | .ok () => pure 0
 
-def parseEmitTarget : String → Except String Codegen.EmitTarget
-  | "k8s" => .ok .k8s
-  | "sql" => .ok .sql
-  | "typescript" => .ok .typescript
-  | "rust" => .ok .rust
-  | "openapi" => .ok .openapi
-  | "tests" => .ok .tests
-  | "all" => .ok .all
-  | t => .error s!"invalid target '{t}' (expected k8s, sql, typescript, rust, openapi, tests, or all)"
-
 def loadArchFile (allowUnknown : Bool) (path : String) :
     IO (Except (String × String) Architecture) := do
   match ← readSource path with
@@ -751,93 +723,6 @@ def loadArchFiles : Bool → List String →
 def adjacentPairs : List Architecture → List (Architecture × Architecture)
   | a :: b :: rest => (a, b) :: adjacentPairs (b :: rest)
   | _ => []
-
-def writeArtifact (outDir : String) (art : Codegen.EmittedArtifact) :
-    IO (Except String Unit) := do
-  let dest := System.FilePath.mk outDir / art.relativePath
-  try
-    match dest.parent with
-    | some parent => IO.FS.createDirAll parent
-    | none => pure ()
-    IO.FS.writeFile dest art.content
-    pure (.ok ())
-  catch e =>
-    pure (.error s!"cannot write '{dest.toString}': {e}")
-
-def writeArtifacts : String → List Codegen.EmittedArtifact →
-    IO (Except String Unit)
-  | _, [] => pure (.ok ())
-  | outDir, art :: rest => do
-      match ← writeArtifact outDir art with
-      | .error message => pure (.error message)
-      | .ok () => writeArtifacts outDir rest
-
-def runEmit (args : List String) : IO UInt32 := do
-  let cmd := "emit"
-  match parseOptions args with
-  | .error message => emitUsageError cmd message
-  | .ok opts =>
-      if opts.help then
-        IO.println (commandHelp cmd); pure 0
-      else if opts.positional.length != 1 then
-        emitUsageError cmd "emit expects exactly one FILE argument"
-      else
-        let file := opts.positional.head!
-        match opts.asOf with
-        | none => emitUsageError cmd "trusted time required: pass --as-of UNIX_SECONDS"
-        | some asOf =>
-            match opts.outDir with
-            | none => emitUsageError cmd "emit requires --out-dir DIR"
-            | some outDir =>
-                match parseEmitTarget opts.target with
-                | .error message => emitUsageError cmd message
-                | .ok parsedTarget =>
-                    match ← loadPolicyFromOptions opts with
-                    | .error (code, message) => emitError cmd code message (errorExit code)
-                    | .ok policy =>
-                        match ← readSource file with
-                        | .error message => emitError cmd "IO_ERROR" message 3
-                        | .ok input =>
-                            match parseArchitectureJsonWith opts.allowUnknown input with
-                            | .error message => emitError cmd "DECODE_ERROR" message 4
-                            | .ok rawArch =>
-                                let arch := { rawArch with asOf := asOf }
-                                let report := gateReport policy arch
-                                if !report.accepted then
-                                  let pName := policyDisplayName opts
-                                  let inputSha := sha256Hex input
-                                  let modelSha := sha256Hex (encodeArchitecture arch)
-                                  let metadata := metaFields cmd file inputSha modelSha policy pName asOf
-                                    [ ("accepted", Json.bool false)
-                                    , ("emitted", Json.bool false)
-                                    , ("target", Json.str opts.target)
-                                    , ("outDir", Json.str outDir) ]
-                                  let rendered := (mergeMeta (toJson report) metadata).compress
-                                  match ← emitOutput opts.output rendered with
-                                  | .error message => emitError cmd "IO_ERROR" message 3
-                                  | .ok () => pure 1
-                                else
-                                  let arts := Codegen.emitArtifacts arch parsedTarget
-                                  match ← writeArtifacts outDir arts with
-                                  | .error message => emitError cmd "IO_ERROR" message 3
-                                  | .ok () =>
-                                      let artJson : List Json := arts.map (fun art =>
-                                        Json.mkObj
-                                          [ ("path", Json.str art.relativePath)
-                                          , ("sha256", Json.str (sha256Hex art.content)) ])
-                                      let doc : Json := Json.mkObj
-                                        [ ("schemaVersion", Json.str reportSchemaVersion)
-                                        , ("toolVersion", Json.str toolVersion)
-                                        , ("command", Json.str cmd)
-                                        , ("accepted", Json.bool true)
-                                        , ("emitted", Json.bool true)
-                                        , ("target", Json.str opts.target)
-                                        , ("outDir", Json.str outDir)
-                                        , ("artifactCount", jnum arts.length)
-                                        , ("artifacts", Json.arr artJson.toArray) ]
-                                      match ← emitOutput opts.output doc.compress with
-                                      | .error message => emitError cmd "IO_ERROR" message 3
-                                      | .ok () => pure 0
 
 def runCheckConformance (args : List String) : IO UInt32 := do
   let cmd := "check-conformance"
@@ -1300,7 +1185,6 @@ def main (args : List String) : IO UInt32 := do
   | "reconcile-architecture" :: rest => runReconcile rest
   | "init" :: rest => runInit rest
   | "show-policy" :: rest => runShowPolicy rest
-  | "emit" :: rest => runEmit rest
   | "check-conformance" :: rest => runCheckConformance rest
   | "check-refinement" :: rest => runCheckRefinement rest
   | "check-migration" :: rest => runCheckMigration rest

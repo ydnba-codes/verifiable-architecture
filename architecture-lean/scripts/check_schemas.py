@@ -574,7 +574,7 @@ def validate_cli() -> None:
             errs = validate(json.loads(proc.stdout), SCHEMAS["policy-profile.schema.json"])
             check(not errs, f"show-policy schema errors={errs[:8]}")
 
-        # ---- Wave 5B-1: --verified, sign-evidence, emit, conformance, refinement, migration ----
+        # ---- --verified, sign-evidence, conformance, refinement, migration ----
         def _deep(obj):
             return json.loads(json.dumps(obj))
 
@@ -676,40 +676,6 @@ def validate_cli() -> None:
             d["zoneGateways"] += [{"connector": "orders-to-web", "approved": True,
                                    "approver": "team-compliance", "expiresAt": 200}]
         _verified_reject(_deadlock, "syncDeadlockCycle", "sync-deadlock")
-
-        # emit: refuses unverified/invalid, succeeds on strict-passing verified_architecture.json.
-        emit_out = Path(td) / "emit-out"
-        proc = run_cli(["emit", "examples/invalid_architecture.json", "--as-of", "100", "--strict",
-                        "--target", "all", "--out-dir", str(emit_out)])
-        check(proc.returncode == 1, f"emit must refuse invalid architecture; got {proc.returncode}: {proc.stdout[:300]}")
-        try:
-            erep = json.loads(proc.stdout)
-            check(erep.get("emitted") is False and erep.get("accepted") is False,
-                  "emit refusal must report emitted=false, accepted=false")
-        except Exception as exc:
-            ERRORS.append(f"emit refusal stdout not JSON: {exc}; {proc.stdout[:200]}")
-        proc = run_cli(["emit", "examples/verified_architecture.json", "--as-of", "100", "--strict",
-                        "--target", "all", "--out-dir", str(emit_out)])
-        check(proc.returncode == 0, f"emit must succeed on verified_architecture.json; got {proc.returncode}: {proc.stdout[:300]} {proc.stderr[:200]}")
-        if proc.returncode == 0:
-            erep = json.loads(proc.stdout)
-            check(erep.get("emitted") is True and erep.get("accepted") is True and erep.get("command") == "emit",
-                  "emit success envelope must report emitted/accepted/command")
-            check(erep.get("target") == "all" and erep.get("outDir") == str(emit_out),
-                  "emit success envelope must echo target and outDir")
-            arts = erep.get("artifacts", [])
-            check(erep.get("artifactCount") == len(arts) and len(arts) >= 5,
-                  "emit artifactCount must match artifacts list")
-            paths = {a.get("path") for a in arts}
-            for req in ["k8s/network-policies.yaml", "k8s/deployments.yaml", "sql/store-sovereignty.sql",
-                        "rust/Cargo.toml", "tests/fitness-harness.json"]:
-                check(req in paths, f"emit --target all missing artifact {req}")
-                check((emit_out / req).exists(), f"emit did not write {req} under out-dir")
-            for art in arts:
-                fpath = emit_out / art.get("path", "")
-                if fpath.exists():
-                    check(hashlib.sha256(fpath.read_bytes()).hexdigest() == art.get("sha256"),
-                          f"emit sha256 mismatch for {art.get('path')}")
 
         # check-conformance: clean identical extraction passes; rogue facts fail.
         proc = run_cli(["check-conformance", "examples/verified_architecture.json", "examples/verified_architecture.json"])

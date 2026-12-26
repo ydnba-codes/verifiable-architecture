@@ -185,4 +185,4 @@ Both `hmac-sha256` (RFC 4231 Test Case 2 verified in `hmacSha256VectorsOk`) and 
 
 ---
 
-**Previous:** [3. Evidence, Trade-Offs & Policies](03-evidence-tradeoffs-and-policies.md) · **Next:** [5. Factory: Codegen, Extractors & Synthesizer](05-factory-codegen-extractors-synthesizer.md)
+**Previous:** [3. Evidence, Trade-Offs & Policies](03-evidence-tradeoffs-and-policies.md) · **Next:** [5. Extractors, Conformance & Synthesizer](05-extractors-conformance-and-synthesizer.md)

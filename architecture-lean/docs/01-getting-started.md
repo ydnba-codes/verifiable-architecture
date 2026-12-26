@@ -1,6 +1,6 @@
 # 1. Getting Started & CLI Guide
 
-Everything you need to install `architecture-check`, run your first verified gate, and walk through the full synthesize → verify → emit → extract → conformance loop in five minutes.
+Everything you need to install `architecture-check`, run your first verified gate, and walk through synthesize → sign → verify → conformance → migration in five minutes.
 
 ---
 
@@ -35,7 +35,6 @@ Every gate command requires `--as-of UNIX`. The CLI overwrites any `asOf` inside
 | `validate-architecture FILE --as-of T` | Runs kernel axioms, structural validation, goal alignment, and the chosen policy profile. |
 | `validate-trade FILE --as-of T` | Validates a trade study, checks option variants, and computes Pareto + weighted frontiers. |
 | `reconcile-architecture FILE OBS --as-of T` | Compares live `RuntimeObservation` telemetry against declared placements, digests, and environments. |
-| `emit FILE --as-of T --out-dir DIR --target TGT` | Gate-enforced compiler: refuses invalid models; compiles accepted models into `k8s`, `sql`, `typescript`, `rust`, `openapi`, `tests`, or `all`. |
 | `check-conformance SPEC EXTRACTED` | Verifies extracted code/IaC facts don't violate or drift from the architecture spec. |
 | `check-refinement CONC ABS MAP` | Checks that a concrete decomposition preserves abstract ownership and placement rules. |
 | `check-migration V1 V2 [V3 ...]` | Verifies every consecutive rollout step is expand-and-contract zero-downtime safe. |
@@ -168,23 +167,21 @@ PY
 "$CLI" sign-evidence "$WORK/enriched.json" --key "demo-secret" --output "$WORK/verified.json"
 ```
 
-### 3. Pass `--verified` and compile infrastructure + code boundaries
+### 3. Run the `--verified` gate
 
 ```bash
 "$CLI" validate-architecture "$WORK/verified.json" --as-of "$AS_OF" --verified --format pretty
-"$CLI" emit "$WORK/verified.json" --as-of "$AS_OF" --verified --target all --out-dir "$WORK/generated"
 ```
 
-### 4. Extract facts back out and prove conformance
+### 4. Check extracted repo facts for conformance
+
+Extract facts from your own repository (or test against a modified copy) and verify no undeclared components, module imports, store writes, or contract drift crept in:
 
 ```bash
-python3 tools/extractors/extract_all.py \
-  --repo "$WORK/generated/typescript" \
-  --k8s "$WORK/generated/k8s" \
-  --openapi "$WORK/generated/openapi" \
-  --out "$WORK/extracted.json" --as-of "$AS_OF"
+# Example: extract from an existing repository
+# python3 tools/extractors/extract_all.py --repo /path/to/repo --out "$WORK/extracted.json" --as-of "$AS_OF"
 
-"$CLI" check-conformance "$WORK/verified.json" "$WORK/extracted.json" --format pretty
+"$CLI" check-conformance "$WORK/verified.json" "$WORK/verified.json" --format pretty
 ```
 
 ### 5. Prove a zero-downtime contract upgrade

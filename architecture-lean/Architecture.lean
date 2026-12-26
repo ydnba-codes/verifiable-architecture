@@ -38,7 +38,6 @@ import Architecture.Specs.Refinement
 import Architecture.Specs.Conformance
 import Architecture.Specs.Attestation
 import Architecture.Specs.Policy
-import Architecture.Codegen.Emit
 import Architecture.IO.Json
 import Architecture.IO.Sha256
 import Architecture.Examples.Valid

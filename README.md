@@ -4,9 +4,9 @@
 
 # Verifiable Architecture
 
-Most software architectures live in stale slide decks and team folklore. **Verifiable Architecture** turns your system's structure, ownership, security boundaries, protocols, deployments, and quality goals into a finite model checked by a **pure Lean 4 kernel** (zero `sorry`, zero external Lean dependencies, 637 machine-checked theorems).
+Most software architectures live in stale slide decks and team folklore. **Verifiable Architecture** turns your system's structure, ownership, security boundaries, protocols, deployments, and quality goals into a finite model checked by a **pure Lean 4 kernel** (zero `sorry`, zero external Lean dependencies, 634 machine-checked theorems).
 
-Once a model passes the gate, the checker doesn't stop at a green checkmark—it compiles your verified architecture *downward* into Kubernetes policies, SQL single-writer RBAC, typed TypeScript/Rust ports, OpenAPI stubs, and test harnesses, and verifies your code and runtime *upward* via deterministic extractors and cryptographic attestations.
+It does **not** generate application code or claim to formally verify arbitrary implementation code—that problem is far broader than this repository. Instead, pair the checker with the `verifiable-architecture` agent skill *while developing your code* so your coding agent keeps modules, interfaces, data access, and deployments aligned with the verified architecture, backed by deterministic extractors, conformance checks, and runtime reconciliation.
 
 ```mermaid
 flowchart LR
@@ -14,8 +14,8 @@ flowchart LR
     Syn --> Model["architecture.json"]
     Model --> Gate{"Lean 4 Gate\n(--minimal / --standard /\n--strict / --verified)"}
     Gate -->|"reject (exit 1)"| Syn
-    Gate -->|"accept (exit 0)"| Emit["architecture-check emit\n(K8s, SQL, TS, Rust,\nOpenAPI, Tests)"]
-    Emit --> Repo["Code & Infra"]
+    Gate -->|"accept (exit 0)"| Dev["Develop Code with\nverifiable-architecture Skill\n(aligned, not code-verified)"]
+    Dev --> Repo["Code & Infra"]
     Repo --> Ext["Deterministic Extractors\n(tools/extractors)"]
     Ext --> Conf["check-conformance &\nreconcile-architecture"]
     Model --> Conf
@@ -29,7 +29,7 @@ The fastest way to use `verifiable-architecture` is through [skills/verifiable-a
 
 ```text
 Use verifiable-architecture to model this repository and run the standard gate.
-Use verifiable-architecture to validate this architecture under --verified and emit K8s + SQL RBAC.
+Use verifiable-architecture to implement this feature while keeping code aligned with architecture.json.
 Use verifiable-architecture to reconcile these runtime observations under strict policy.
 ```
 
@@ -84,9 +84,8 @@ NOW="$(date +%s)"
 ./architecture-check validate-architecture architecture.json --as-of "$NOW" --policy policy.json
 ./architecture-check validate-architecture architecture.json --as-of "$NOW" --verified
 
-# 2. Sign evidence, compile artifacts, and verify code/evolution/runtime
+# 2. Sign evidence and verify conformance, evolution, trade-offs, and runtime
 ./architecture-check sign-evidence architecture.json --key "$SECRET" --output signed.json
-./architecture-check emit signed.json --as-of "$NOW" --verified --out-dir generated --target all
 ./architecture-check check-conformance signed.json extracted.json
 ./architecture-check check-refinement concrete.json abstract.json refinement-map.json
 ./architecture-check check-migration v1.json v2.json v3.json
@@ -125,9 +124,9 @@ NOW="$(date +%s)"
 
 | Layer | Guarantee |
 |---|---|
-| **Lean 4 Kernel (637 theorems)** | Consistency & mutual independence of all 10 axioms; reflection (`Bool ↔ Prop`) for every semantic layer; unbounded walk completeness for module cycles, transitive IFC leaks, and sync deadlocks; write-sovereignty preservation under refinement and conformance; safe expand-contract migrations. |
-| **Boundary Tests (510+ assertions)** | Strict JSON key checking, default merging, NIST SHA-256 & RFC 4231 HMAC-SHA256 vectors, CLI envelopes, SARIF/JUnit, waivers, baselines, extractors, and CEGIS synthesis. |
-| **Outside the Checker** | Asymmetric signatures (Ed25519/Sigstore), honesty of external telemetry collectors, and dynamic runtime behavior inside component code. See [Soundness, API & Extending](architecture-lean/docs/06-soundness-api-and-extending.md). |
+| **Lean 4 Kernel (634 theorems)** | Consistency & mutual independence of all 10 axioms; reflection (`Bool ↔ Prop`) for every semantic layer; unbounded walk completeness for module cycles, transitive IFC leaks, and sync deadlocks; write-sovereignty preservation under refinement and conformance; safe expand-contract migrations. |
+| **Boundary Tests** | Strict JSON key checking, default merging, NIST SHA-256 & RFC 4231 HMAC-SHA256 vectors, CLI envelopes, SARIF/JUnit, waivers, baselines, extractors, and CEGIS synthesis. |
+| **Outside the Checker** | Code generation and formal verification of written implementation code (use the agent skill during development to stay aligned, with no guarantee that written code is formally verified), asymmetric signatures (Ed25519/Sigstore), and honesty of external telemetry collectors. See [Soundness, API & Extending](architecture-lean/docs/06-soundness-api-and-extending.md). |
 
 ---
 
@@ -139,7 +138,7 @@ Six focused chapters in `architecture-lean/docs/`, ordered from day-one usage to
 2. [The Model & Kernel Math](architecture-lean/docs/02-the-model-and-math.md) — carrier ER diagram, 10 axioms, consistency/independence, `Bool ↔ Prop` reflection, and the pigeonhole walk-completeness proof
 3. [Evidence, Trade-Offs & Policies](architecture-lean/docs/03-evidence-tradeoffs-and-policies.md) — provenance filtering, 3-valued goal logic, Pareto & interval utility charts, profiles, waivers, and baselines
 4. [Security, Protocols, Evolution & Cryptography](architecture-lean/docs/04-security-protocols-and-evolution.md) — transitive DIFC non-interference, sync deadlock freedom, refinement, expand-contract migrations, and pure Lean SHA-256/HMAC-SHA256
-5. [The Verified Software Factory](architecture-lean/docs/05-factory-codegen-extractors-synthesizer.md) — gate-enforced `emit` compiler, deterministic extractors, conformance round-trip, runtime reconciliation, and the CSP/CEGIS synthesizer
+5. [Extractors, Conformance, Reconciliation & Synthesizer](architecture-lean/docs/05-extractors-conformance-and-synthesizer.md) — deterministic extractors, conformance checking, runtime reconciliation, CSP/CEGIS synthesizer, and why codegen is intentionally out of scope
 6. [Soundness, API Reference & Extending](architecture-lean/docs/06-soundness-api-and-extending.md) — TCB boundary diagram, coverage matrix, complete Lean API map, and contributor checklist
 
 See also the [Lean library README](architecture-lean/README.md).
