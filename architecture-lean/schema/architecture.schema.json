@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/ydnba-codes/verifiable-architecture/main/architecture-lean/schema/architecture.schema.json",
   "title": "Verifiable Architecture v1.0 — Architecture",
-  "description": "JSON encoding of the Architecture model. Top-level fields with defaults may be omitted and are filled by the CLI before decoding. Only optional fields of Assessment (expiresAt, observed) and LifecycleRecord (replacedBy) are templated; required fields must be present.",
+  "description": "JSON encoding of the Architecture model. All top-level fields have defaults (empty arrays, modelVersion/asOf 0) and may be omitted; $schema is optional wherever this schema is referenced (including nested Architecture objects in a TradeStudy or variant) and is ignored by the CLI decoder. The CLI templates only the optional nested fields: Assessment (expiresAt, observed, observedUnit, artifactDigest, commit, issuer, signature), LifecycleRecord (replacedBy), Waiver (rule), ZoneGateway (approver, expiresAt), and ComponentArtifact (digest); all other nested required fields must be present.",
   "type": "object",
   "properties": {
     "components": {
@@ -1066,6 +1066,27 @@
           }
         }
       }
+    },
+    "declassifiers": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Declassifier"
+      },
+      "default": []
+    },
+    "connectorProtocols": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ConnectorProtocol"
+      },
+      "default": []
+    },
+    "attesters": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Attester"
+      },
+      "default": []
     }
   },
   "additionalProperties": false,
@@ -1940,6 +1961,102 @@
           ]
         }
       }
+    },
+    "Declassifier": {
+      "type": "object",
+      "required": [
+        "connector",
+        "maxSourceClassification",
+        "targetClassification",
+        "approver",
+        "expiresAt"
+      ],
+      "properties": {
+        "connector": {
+          "type": "string"
+        },
+        "maxSourceClassification": {
+          "enum": [
+            "publicData",
+            "internalData",
+            "confidentialData",
+            "restrictedData"
+          ]
+        },
+        "targetClassification": {
+          "enum": [
+            "publicData",
+            "internalData",
+            "confidentialData",
+            "restrictedData"
+          ]
+        },
+        "approver": {
+          "type": "string"
+        },
+        "expiresAt": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "DeliveryGuarantee": {
+      "enum": [
+        "atMostOnce",
+        "atLeastOnce",
+        "exactlyOnce"
+      ]
+    },
+    "ConnectorProtocol": {
+      "type": "object",
+      "required": [
+        "connector",
+        "delivery",
+        "idempotent",
+        "ordered"
+      ],
+      "properties": {
+        "connector": {
+          "type": "string"
+        },
+        "delivery": {
+          "$ref": "#/$defs/DeliveryGuarantee"
+        },
+        "idempotent": {
+          "type": "boolean"
+        },
+        "ordered": {
+          "type": "boolean"
+        },
+        "compensatingConnector": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "Attester": {
+      "type": "object",
+      "required": [
+        "id",
+        "publicKey",
+        "algorithm"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "publicKey": {
+          "type": "string"
+        },
+        "algorithm": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
     }
   }
 }

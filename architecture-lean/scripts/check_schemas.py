@@ -7,6 +7,7 @@ match their published contracts. No third-party Python packages are required.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import subprocess
@@ -147,6 +148,39 @@ def run_cli(args: list[str], stdin: str | None = None) -> subprocess.CompletedPr
     return subprocess.run([str(binary), *args], cwd=ROOT, input=stdin, text=True, capture_output=True)
 
 
+def check_sarif_document(sarif: dict, label: str) -> list:
+    """Validate shared SARIF 2.1.0 invariants; return the results list ([] on structural failure)."""
+    check(sarif.get("version") == "2.1.0", f"{label}: SARIF version is not 2.1.0")
+    runs = sarif.get("runs")
+    check(isinstance(runs, list) and len(runs) == 1, f"{label}: SARIF must contain one run")
+    if not isinstance(runs, list) or len(runs) != 1:
+        return []
+    run = runs[0]
+    check(run.get("tool", {}).get("driver", {}).get("name") == "architecture-check", f"{label}: SARIF driver name")
+    results = run.get("results", [])
+    check(isinstance(results, list), f"{label}: SARIF results must be a list")
+    if not isinstance(results, list):
+        return []
+    rule_ids = [r.get("ruleId", "") for r in results]
+    check(all(rid.startswith(("validation/", "policy/", "diagnostic/")) for rid in rule_ids),
+          f"{label}: SARIF ruleIds not fine-grained: {rule_ids}")
+    check(all(isinstance(r.get("partialFingerprints"), dict)
+              and isinstance(r["partialFingerprints"].get("verifiableArchitecture/v1"), str)
+              and bool(r["partialFingerprints"]["verifiableArchitecture/v1"]) for r in results),
+          f"{label}: every SARIF result must carry partialFingerprints verifiableArchitecture/v1")
+    check(all(r.get("level") in ("error", "warning") for r in results),
+          f"{label}: SARIF levels must be error/warning: {[r.get('level') for r in results]}")
+    if "validation/kernelAxiom" in rule_ids:
+        check("diagnostic/axiomViolation" not in rule_ids,
+              f"{label}: SARIF duplicates kernel axiom as diagnostic/axiomViolation: {rule_ids}")
+    driver_rules = [x.get("id") for x in run.get("tool", {}).get("driver", {}).get("rules", [])]
+    check(len(driver_rules) == len(set(driver_rules)),
+          f"{label}: SARIF driver rules not deduplicated: {driver_rules}")
+    check(set(driver_rules) == set(rule_ids),
+          f"{label}: SARIF driver rules {driver_rules} != emitted ruleIds {sorted(set(rule_ids))}")
+    return results
+
+
 def validate_cli() -> None:
     # Architecture gate reports.
     for fixture, extra, exit_code, label in [
@@ -188,6 +222,12 @@ def validate_cli() -> None:
         run = sarif["runs"][0]
         check(run.get("tool", {}).get("driver", {}).get("name") == "architecture-check", "SARIF driver name")
         check(len(run.get("results", [])) >= 1, "SARIF results missing")
+        sarif_results = check_sarif_document(sarif, "SARIF invalid architecture")
+        check(any(r.get("ruleId", "").startswith("policy/") for r in sarif_results), "SARIF missing policy/... ruleId")
+        check(any(r.get("ruleId") == "diagnostic/crossOwnerRead" and r.get("level") == "warning" for r in sarif_results),
+              "SARIF missing warning diagnostic/crossOwnerRead for invalid fixture")
+        check(all(r.get("level") == "error" for r in sarif_results if r.get("ruleId") != "diagnostic/crossOwnerRead"),
+              "SARIF blocking findings must be error-level")
     except Exception as exc:
         ERRORS.append(f"SARIF parse error: {exc}; {proc.stdout[:200]}")
     proc = run_cli(["validate-architecture", "examples/invalid_architecture.json", "--as-of", "100", "--format", "junit"])
@@ -253,6 +293,65 @@ def validate_cli() -> None:
             if proc.returncode in (0, 1):
                 rep = json.loads(proc.stdout)
                 check(rep.get("baselineApplied") is True and rep.get("baselinedFindings", 0) >= 1, "baseline metadata missing")
+
+        # SARIF respects --baseline: error-level results without it, none with a baseline-accepted run.
+        proc = run_cli(["validate-architecture", str(bad), "--strict", "--as-of", "100", "--format", "sarif"])
+        check(proc.returncode == 1, f"SARIF without baseline should reject; got {proc.returncode}")
+        try:
+            no_base_results = check_sarif_document(json.loads(proc.stdout), "SARIF baseline (no baseline)")
+            check(any(r.get("level") == "error" for r in no_base_results), "SARIF without baseline must have error results")
+            check(any(r.get("ruleId") == "policy/evidenceWithoutExpiry" for r in no_base_results),
+                  f"SARIF without baseline missing policy/evidenceWithoutExpiry: {[r.get('ruleId') for r in no_base_results]}")
+        except Exception as exc:
+            ERRORS.append(f"SARIF baseline (no baseline) parse error: {exc}; {proc.stdout[:200]}")
+        proc = run_cli(["validate-architecture", str(bad), "--strict", "--as-of", "100", "--baseline", str(baseline), "--format", "sarif"])
+        check(proc.returncode == 0, f"SARIF with baseline should accept; got {proc.returncode}, {proc.stderr[:200]}")
+        try:
+            base_results = check_sarif_document(json.loads(proc.stdout), "SARIF baseline (baselined)")
+            check(not [r for r in base_results if r.get("level") == "error"],
+                  f"SARIF baseline-accepted run must have 0 error results: {base_results}")
+        except Exception as exc:
+            ERRORS.append(f"SARIF baseline (baselined) parse error: {exc}; {proc.stdout[:200]}")
+
+        # Baseline schemaVersion is required by baseline.schema.json and must not be silently defaulted.
+        no_version = Path(td) / "baseline-no-version.json"
+        no_version.write_text(json.dumps({"entries": []}) + "\n")
+        check(bool(validate({"entries": []}, SCHEMAS["baseline.schema.json"])), "baseline without schemaVersion must be schema-invalid")
+        proc = run_cli(["validate-architecture", str(bad), "--strict", "--as-of", "100", "--baseline", str(no_version)])
+        check(proc.returncode == 4, f"baseline without schemaVersion must be DECODE_ERROR (4); got {proc.returncode}")
+        try:
+            err = json.loads(proc.stderr)
+            check(err.get("error", {}).get("code") == "DECODE_ERROR", "baseline without schemaVersion: expected DECODE_ERROR")
+        except Exception as exc:
+            ERRORS.append(f"baseline without schemaVersion: stderr not JSON: {exc}; {proc.stderr[:200]}")
+
+        # componentArtifacts without digest decode cleanly (digest defaults to null).
+        no_digest = json.loads((EXAMPLES / "verified_architecture.json").read_text())
+        no_digest["componentArtifacts"] = [{"component": "web", "version": 1}, {"component": "orders", "version": 1}]
+        check(not validate(no_digest, SCHEMAS["architecture.schema.json"]), "componentArtifacts without digest should be schema-valid")
+        nd_path = Path(td) / "component_artifacts_no_digest.json"
+        nd_path.write_text(json.dumps(no_digest, indent=2) + "\n")
+        proc = run_cli(["validate-architecture", str(nd_path), "--strict", "--as-of", "100"])
+        check(proc.returncode == 0, f"componentArtifacts without digest must decode and pass strict gate; got {proc.returncode}: {proc.stderr[:200]} {proc.stdout[:200]}")
+
+        # Nested $schema inside a trade study (base architecture and variants) works cleanly.
+        arch_schema_url = BASE_URL + "architecture.schema.json"
+        nested_min = json.loads((EXAMPLES / "minimal_trade_study.json").read_text())
+        nested_min["architecture"]["$schema"] = arch_schema_url
+        check(not validate(nested_min, SCHEMAS["trade-study.schema.json"]), "nested $schema minimal trade should be schema-valid")
+        nested_min_path = Path(td) / "nested_schema_minimal_trade.json"
+        nested_min_path.write_text(json.dumps(nested_min, indent=2) + "\n")
+        proc = run_cli(["validate-trade", str(nested_min_path), "--as-of", "10"])
+        check(proc.returncode == 0, f"nested $schema minimal trade must decode and pass; got {proc.returncode}: {proc.stderr[:200]} {proc.stdout[:200]}")
+        nested_verified = json.loads((EXAMPLES / "verified_trade_study.json").read_text())
+        nested_verified["architecture"]["$schema"] = arch_schema_url
+        for variant in nested_verified.get("variants", []):
+            variant["architecture"]["$schema"] = arch_schema_url
+        check(not validate(nested_verified, SCHEMAS["trade-study.schema.json"]), "nested $schema verified trade (incl. variants) should be schema-valid")
+        nested_verified_path = Path(td) / "nested_schema_verified_trade.json"
+        nested_verified_path.write_text(json.dumps(nested_verified, indent=2) + "\n")
+        proc = run_cli(["validate-trade", str(nested_verified_path), "--strict", "--as-of", "100"])
+        check(proc.returncode == 0, f"nested $schema verified trade must decode and pass; got {proc.returncode}: {proc.stderr[:200]} {proc.stdout[:200]}")
 
         # Unknown key with allow-unknown opt-out must then be semantically handled (not rejected by schema guard).
         proc = run_cli(["validate-architecture", "examples/typo_unknown_field.json", "--strict", "--as-of", "100", "--allow-unknown-fields"])
@@ -372,6 +471,40 @@ def validate_cli() -> None:
             rep = json.loads(proc.stdout)
             check(len(validate(rep, SCHEMAS["architecture-report.schema.json"])) == 0, "large model report schema invalid")
 
+        # >100KB input: pure-Lean SHA-256 (inputSha256) must be fast and match hashlib.
+        n_big = 3000
+        big_model = {
+            "$schema": "https://raw.githubusercontent.com/ydnba-codes/verifiable-architecture/main/architecture-lean/schema/architecture.schema.json",
+            "components": [f"c{i}" for i in range(n_big)],
+            "componentOwners": [{"subject": f"c{i}", "owner": "team"} for i in range(n_big)],
+            "deploymentUnits": ["prod"],
+            "placements": [{"component": f"c{i}", "unit": "prod"} for i in range(n_big)],
+            "goals": [{"id": "g", "priority": "critical"}],
+            "goalOwners": [{"subject": "g", "owner": "team"}],
+            "scenarios": [{"id": "s", "goal": "g"}],
+            "fitnessFunctions": [{"id": "f", "scenario": "s", "kind": "test"}],
+            "assessments": [{"scenario": "s", "verdict": "pass", "source": "ci", "artifactVersion": 1, "recordedAt": 0}],
+            "principals": [{"id": "team", "kind": "team"}],
+            "evidenceSources": [{"id": "ci", "kind": "test"}],
+            "modelVersion": 1,
+            "asOf": 10,
+        }
+        big_text = json.dumps(big_model) + "\n"
+        big_bytes = big_text.encode("utf-8")
+        check(len(big_bytes) > 100_000, f"big SHA-256 fixture is only {len(big_bytes)} bytes (need >100KB)")
+        big_path = Path(td) / "big_sha256.json"
+        big_path.write_bytes(big_bytes)
+        started = time.monotonic()
+        proc = run_cli(["validate-architecture", str(big_path), "--minimal", "--as-of", "10"])
+        elapsed_big = time.monotonic() - started
+        check(proc.returncode == 0, f">100KB model should pass minimal gate; got {proc.returncode}: {proc.stderr[:200]}")
+        check(elapsed_big < 5.0, f">100KB CLI check with SHA-256 took {elapsed_big:.2f}s (budget 5s)")
+        if proc.returncode == 0:
+            big_rep = json.loads(proc.stdout)
+            expected_sha = hashlib.sha256(big_bytes).hexdigest()
+            check(big_rep.get("inputSha256") == expected_sha,
+                  f"inputSha256 {big_rep.get('inputSha256')!r} != hashlib.sha256 {expected_sha!r} for >100KB input")
+
         # stdin, flag order, help/version, explain, show-policy.
         proc = run_cli(["validate-architecture", "--strict", "--as-of", "100", "examples/verified_architecture.json"])
         check(proc.returncode == 0, "flags before file should work")
@@ -383,11 +516,293 @@ def validate_cli() -> None:
         check(proc.returncode == 0 and "1.0.0" in proc.stdout, "--version failed")
         proc = run_cli(["explain", "selfConnector"])
         check(proc.returncode == 0 and "waiver" in proc.stdout, "explain failed")
+        # explain --list: one code per line, exit 0, and every listed/required code is explainable.
+        proc = run_cli(["explain", "--list"])
+        check(proc.returncode == 0 and proc.stderr == "", f"explain --list must exit 0 on stdout; got {proc.returncode}: {proc.stderr[:200]}")
+        listed = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+        check(bool(listed), "explain --list printed no codes")
+        check(all(len(code.split()) == 1 for code in listed), f"explain --list lines must be single codes: {listed[:5]}")
+        check(len(listed) == len(set(listed)), "explain --list contains duplicate codes")
+        policy_rules = [
+            "ownerNotPrincipal", "missingDecisionRecord", "missingDecisionLink", "expiredWaiver",
+            "retiredComponentInUse", "deprecatedWithoutReplacement", "incompleteMigration",
+            "crossOwnerReadIssue", "layerViolation", "dependencyCycle", "missingPortContract",
+            "incompatiblePortContract", "replicaDeficit", "separationViolation",
+            "unitMissingEnvironment", "unitMissingFailureDomain",
+            "productionEnvironmentWithoutFailureDomain", "dataAccessViolation",
+            "unauthorizedCrossZone", "thresholdIssue", "selfConnector", "coverageShortfall",
+            "evidenceWithoutExpiry", "unboundEvidence",
+        ]
+        check(len(policy_rules) == 24, "test fixture policy_rules must list all 24 rules")
+        runtime_codes = [
+            "unknownComponent", "unknownUnit", "unplacedObservation", "versionMismatch",
+            "digestMismatch", "environmentMismatch", "missingPlacement", "missingComponent",
+            "duplicateObservation", "conflictingObservation", "missingObservationSource",
+            "missingObservationTimestamp", "futureObservation", "staleObservation",
+        ]
+        check(len(runtime_codes) == 14, "test fixture runtime_codes must list all 14 constructors")
+        validation_kinds = ["kernelAxiom", "duplicateEntity", "danglingReference", "invalidConstraint"]
+        kernel_names = [
+            "uniqueIds", "componentOwner", "interfaceValidity", "dataSovereignty", "deploymentTotal",
+            "goalOwner", "goalMeasurable", "verificationGrounded", "decisionOwner", "substantive",
+        ]
+        kernel_labels = [
+            "unique-identifiers", "component-ownership", "interface-validity", "data-sovereignty",
+            "deployment-totality", "goal-ownership", "goal-measurability", "verification-grounding",
+            "decision-ownership", "substantive-description",
+        ]
+        issue_codes = ["axiomViolation", "evidenceConflict", "goalViolated", "goalUnverified", "crossOwnerRead"]
+        trade_codes = [
+            "architecture", "duplicateOption", "unknownSatisfiedGoal", "duplicateSatisfiedGoal",
+            "chosenNotFound", "duplicateGoalWeight", "unknownWeightedGoal", "duplicateWeightedOption",
+            "unknownWeightedOption", "unknownScoreGoal", "invalidScoreInterval", "duplicateVariant",
+            "unknownVariant", "missingVariant", "variantArchitecture", "variantSatisfactionMismatch",
+            "invalidConstraint", "optionCoverageShortfall",
+        ]
+        cli_codes = ["unknownField", "DECODE_ERROR", "USAGE_ERROR", "IO_ERROR", "INTERNAL_ERROR"]
+        for code in policy_rules + runtime_codes + validation_kinds + kernel_names + kernel_labels + issue_codes + trade_codes + cli_codes:
+            check(code in listed, f"explain --list missing required code {code!r}")
+        for code in policy_rules + runtime_codes:
+            eproc = run_cli(["explain", code])
+            check(eproc.returncode == 0 and bool(eproc.stdout.strip()), f"explain {code} must be accepted; got {eproc.returncode}: {eproc.stderr[:200]}")
+        for code in listed:
+            eproc = run_cli(["explain", code])
+            check(eproc.returncode == 0 and bool(eproc.stdout.strip()), f"explain --list code {code!r} not accepted by explain; got {eproc.returncode}: {eproc.stderr[:200]}")
         proc = run_cli(["show-policy", "--strict"])
         check(proc.returncode == 0, "show-policy failed")
         if proc.returncode == 0:
             errs = validate(json.loads(proc.stdout), SCHEMAS["policy-profile.schema.json"])
             check(not errs, f"show-policy schema errors={errs[:8]}")
+
+        # ---- Wave 5B-1: --verified, sign-evidence, emit, conformance, refinement, migration ----
+        def _deep(obj):
+            return json.loads(json.dumps(obj))
+
+        def _write(name, obj):
+            p = Path(td) / name
+            p.write_text(json.dumps(obj, indent=2) + "\n")
+            return p
+
+        new_codes = [
+            "transitiveFlowViolation", "protocolViolation", "unverifiedAttestation",
+            "undeclaredComponent", "undeclaredModuleDependency", "undeclaredStoreWrite",
+            "undeclaredStoreRead", "undeclaredPort", "contractVersionDrift",
+            "breakingPortRemoval", "breakingContractChange", "unmigratedStoreOwnerChange",
+            "writeSovereigntyBroken",
+        ]
+        for code in new_codes:
+            check(code in listed, f"explain --list missing Wave 5B-1 code {code!r}")
+            eproc = run_cli(["explain", code])
+            check(eproc.returncode == 0 and bool(eproc.stdout.strip()),
+                  f"explain {code} must be accepted; got {eproc.returncode}: {eproc.stderr[:200]}")
+        proc = run_cli(["show-policy", "--verified"])
+        check(proc.returncode == 0, "show-policy --verified failed")
+        if proc.returncode == 0:
+            pol = json.loads(proc.stdout)
+            check(pol.get("requireInformationFlow") is True and pol.get("requireProtocolSafety") is True
+                  and pol.get("requireCryptographicAttestation") is True,
+                  "show-policy --verified must enable IFC, protocol safety, and attestation")
+
+        secret = "test-secret-key"
+        vbase = json.loads((EXAMPLES / "verified_architecture.json").read_text())
+        vbase["attesters"] = [{"id": "ci-checkout", "publicKey": secret, "algorithm": "hmac-sha256"}]
+        vbase["declassifiers"] = [{
+            "connector": "web-to-orders", "maxSourceClassification": "confidentialData",
+            "targetClassification": "publicData", "approver": "team-compliance", "expiresAt": 200,
+        }]
+        vbase["connectorProtocols"] = [{
+            "connector": "web-to-orders", "delivery": "atMostOnce", "idempotent": True, "ordered": True,
+        }]
+        check(not validate(vbase, SCHEMAS["architecture.schema.json"]),
+              "verified-profile fixture (attesters/declassifiers/connectorProtocols) must be schema-valid")
+        unsigned_path = _write("unsigned_verified.json", vbase)
+        signed_path = Path(td) / "signed_verified.json"
+        proc = run_cli(["sign-evidence", str(unsigned_path), "--key", secret, "--output", str(signed_path)])
+        check(proc.returncode == 0, f"sign-evidence failed: {proc.returncode} {proc.stderr[:200]} {proc.stdout[:200]}")
+        check(signed_path.exists(), "sign-evidence did not create --output file")
+        signed = json.loads(signed_path.read_text()) if signed_path.exists() else {}
+        check(not validate(signed, SCHEMAS["architecture.schema.json"]),
+              "signed architecture must be schema-valid")
+        check(bool(signed.get("assessments")) and str(signed["assessments"][0].get("signature", "")).startswith("hmac-sha256:"),
+              "sign-evidence must set an hmac-sha256: signature on every assessment")
+        check(signed.get("assessments", [{}])[0].get("signature") != "demo-attestation-not-verified",
+              "sign-evidence must replace the placeholder signature")
+        proc = run_cli(["validate-architecture", str(signed_path), "--verified", "--as-of", "100"])
+        check(proc.returncode == 0, f"--verified must accept signed fixture; got {proc.returncode}: {proc.stdout[:300]}")
+        if proc.returncode == 0:
+            rep = json.loads(proc.stdout)
+            check(rep.get("accepted") is True and rep.get("profileName") == "verified",
+                  "--verified report must be accepted with profileName=verified")
+        # sha256-envelope signing also verifies when attester declares that algorithm.
+        env_base = _deep(vbase)
+        env_base["attesters"] = [{"id": "ci-checkout", "publicKey": secret, "algorithm": "sha256-envelope"}]
+        env_unsigned = _write("unsigned_envelope.json", env_base)
+        env_signed = Path(td) / "signed_envelope.json"
+        proc = run_cli(["sign-evidence", str(env_unsigned), "--key", secret,
+                       "--algorithm", "sha256-envelope", "--output", str(env_signed)])
+        check(proc.returncode == 0, f"sign-evidence sha256-envelope failed: {proc.returncode} {proc.stderr[:200]}")
+        if env_signed.exists():
+            env_data = json.loads(env_signed.read_text())
+            check(str(env_data.get("assessments", [{}])[0].get("signature", "")).startswith("sha256:"),
+                  "sha256-envelope signature must use sha256: prefix")
+            proc = run_cli(["validate-architecture", str(env_signed), "--verified", "--as-of", "100"])
+            check(proc.returncode == 0, f"--verified must accept sha256-envelope signed fixture; got {proc.returncode}")
+
+        def _verified_reject(mutator, needle, label):
+            data = _deep(signed)
+            mutator(data)
+            p = _write(f"verified_reject_{label}.json", data)
+            proc2 = run_cli(["validate-architecture", str(p), "--verified", "--as-of", "100"])
+            check(proc2.returncode == 1, f"--verified must reject {label}; got {proc2.returncode}: {proc2.stdout[:300]}")
+            if proc2.returncode == 1:
+                check(needle in proc2.stdout, f"--verified rejection for {label} must mention {needle}: {proc2.stdout[:400]}")
+
+        _verified_reject(lambda d: d["assessments"][0].update(signature="hmac-sha256:" + "0" * 64),
+                         "unverifiedAttestation", "tampered-signature")
+        _verified_reject(lambda d: d.update(declassifiers=[]),
+                         "transitiveFlowViolation", "removed-declassifier")
+        def _nonidem(d):
+            d["connectors"][0]["mode"] = "async"
+            d["connectorProtocols"] = [{"connector": "web-to-orders", "delivery": "atLeastOnce",
+                                        "idempotent": False, "ordered": False}]
+        _verified_reject(_nonidem, "nonIdempotentAtLeastOnce", "nonidempotent-async")
+        def _deadlock(d):
+            d["ports"] += [{"id": "orders.web.req", "owner": "orders", "direction": "required"},
+                           {"id": "web.api.prov", "owner": "web", "direction": "provided"}]
+            d["connectors"] += [{"id": "orders-to-web", "client": "orders.web.req",
+                                 "server": "web.api.prov", "mode": "sync"}]
+            d["portContracts"] += [{"port": "orders.web.req", "name": "orders-api", "major": 1, "minor": 1},
+                                   {"port": "web.api.prov", "name": "orders-api", "major": 1, "minor": 2}]
+            d["zoneGateways"] += [{"connector": "orders-to-web", "approved": True,
+                                   "approver": "team-compliance", "expiresAt": 200}]
+        _verified_reject(_deadlock, "syncDeadlockCycle", "sync-deadlock")
+
+        # emit: refuses unverified/invalid, succeeds on strict-passing verified_architecture.json.
+        emit_out = Path(td) / "emit-out"
+        proc = run_cli(["emit", "examples/invalid_architecture.json", "--as-of", "100", "--strict",
+                        "--target", "all", "--out-dir", str(emit_out)])
+        check(proc.returncode == 1, f"emit must refuse invalid architecture; got {proc.returncode}: {proc.stdout[:300]}")
+        try:
+            erep = json.loads(proc.stdout)
+            check(erep.get("emitted") is False and erep.get("accepted") is False,
+                  "emit refusal must report emitted=false, accepted=false")
+        except Exception as exc:
+            ERRORS.append(f"emit refusal stdout not JSON: {exc}; {proc.stdout[:200]}")
+        proc = run_cli(["emit", "examples/verified_architecture.json", "--as-of", "100", "--strict",
+                        "--target", "all", "--out-dir", str(emit_out)])
+        check(proc.returncode == 0, f"emit must succeed on verified_architecture.json; got {proc.returncode}: {proc.stdout[:300]} {proc.stderr[:200]}")
+        if proc.returncode == 0:
+            erep = json.loads(proc.stdout)
+            check(erep.get("emitted") is True and erep.get("accepted") is True and erep.get("command") == "emit",
+                  "emit success envelope must report emitted/accepted/command")
+            check(erep.get("target") == "all" and erep.get("outDir") == str(emit_out),
+                  "emit success envelope must echo target and outDir")
+            arts = erep.get("artifacts", [])
+            check(erep.get("artifactCount") == len(arts) and len(arts) >= 5,
+                  "emit artifactCount must match artifacts list")
+            paths = {a.get("path") for a in arts}
+            for req in ["k8s/network-policies.yaml", "k8s/deployments.yaml", "sql/store-sovereignty.sql",
+                        "rust/Cargo.toml", "tests/fitness-harness.json"]:
+                check(req in paths, f"emit --target all missing artifact {req}")
+                check((emit_out / req).exists(), f"emit did not write {req} under out-dir")
+            for art in arts:
+                fpath = emit_out / art.get("path", "")
+                if fpath.exists():
+                    check(hashlib.sha256(fpath.read_bytes()).hexdigest() == art.get("sha256"),
+                          f"emit sha256 mismatch for {art.get('path')}")
+
+        # check-conformance: clean identical extraction passes; rogue facts fail.
+        proc = run_cli(["check-conformance", "examples/verified_architecture.json", "examples/verified_architecture.json"])
+        check(proc.returncode == 0, f"check-conformance clean must pass; got {proc.returncode}: {proc.stdout[:300]}")
+        if proc.returncode == 0:
+            crep = json.loads(proc.stdout)
+            check(crep.get("accepted") is True and crep.get("conforms") is True and crep.get("issues") == [],
+                  "check-conformance clean envelope mismatch")
+            check(crep.get("specComponents") == 2 and crep.get("extractedComponents") == 2,
+                  "check-conformance component counts mismatch")
+        proc = run_cli(["check-conformance", "examples/verified_architecture.json",
+                        "examples/verified_architecture.json", "--format", "pretty"])
+        check(proc.returncode == 0 and "conforms" in proc.stdout,
+              "check-conformance pretty must render a conforming summary")
+        rogue = _deep(vbase)
+        rogue["components"] = rogue.get("components", []) + ["rogue"]
+        rogue["writes"] = rogue.get("writes", []) + [{"writer": "web", "store": "orders.db"}]
+        rogue["moduleDependencies"] = rogue.get("moduleDependencies", []) + [{"source": "web-mod", "target": "billing"}]
+        rogue_path = _write("rogue_extracted.json", rogue)
+        proc = run_cli(["check-conformance", "examples/verified_architecture.json", str(rogue_path)])
+        check(proc.returncode == 1, f"check-conformance rogue extraction must fail; got {proc.returncode}")
+        if proc.returncode == 1:
+            crep = json.loads(proc.stdout)
+            check(crep.get("conforms") is False and crep.get("accepted") is False,
+                  "check-conformance rogue envelope must report conforms=false")
+            check("undeclaredStoreWrite" in proc.stdout, "check-conformance must report undeclaredStoreWrite")
+            check("undeclaredModuleDependency" in proc.stdout, "check-conformance must report undeclaredModuleDependency")
+
+        # check-refinement: valid orders decomposition passes; broken sovereignty fails.
+        concrete = _deep(vbase)
+        concrete["components"] = ["web", "orders-api", "orders-worker"]
+        concrete["componentOwners"] = [{"subject": "web", "owner": "team-web"},
+                                       {"subject": "orders-api", "owner": "team-orders"},
+                                       {"subject": "orders-worker", "owner": "team-orders"}]
+        concrete["ports"] = [{"id": "web.orders.req", "owner": "web", "direction": "required"},
+                             {"id": "orders.api.prov", "owner": "orders-api", "direction": "provided"}]
+        concrete["writes"] = [{"writer": "orders-api", "store": "orders.db"}]
+        concrete["reads"] = [{"reader": "orders-api", "store": "orders.db"}]
+        concrete["placements"] = [{"component": "web", "unit": "prod-cluster"},
+                                  {"component": "orders-api", "unit": "prod-cluster"},
+                                  {"component": "orders-worker", "unit": "prod-cluster"}]
+        concrete_path = _write("concrete_refined.json", concrete)
+        rmap = {
+            "componentMap": [{"concrete": "web", "abstract": "web"},
+                             {"concrete": "orders-api", "abstract": "orders"},
+                             {"concrete": "orders-worker", "abstract": "orders"}],
+            "storeMap": [{"concrete": "orders.db", "abstract": "orders.db"}],
+            "unitMap": [{"concrete": "prod-cluster", "abstract": "prod-cluster"}],
+        }
+        map_path = _write("refinement_map.json", rmap)
+        proc = run_cli(["check-refinement", str(concrete_path), "examples/verified_architecture.json", str(map_path)])
+        check(proc.returncode == 0, f"check-refinement valid decomposition must pass; got {proc.returncode}: {proc.stdout[:300]} {proc.stderr[:200]}")
+        if proc.returncode == 0:
+            rrep = json.loads(proc.stdout)
+            check(rrep.get("accepted") is True and rrep.get("refines") is True and rrep.get("issues") == [],
+                  "check-refinement valid envelope mismatch")
+        broken_map = _deep(rmap)
+        broken_map["componentMap"][1]["abstract"] = "web"
+        broken_map_path = _write("refinement_map_broken.json", broken_map)
+        proc = run_cli(["check-refinement", str(concrete_path), "examples/verified_architecture.json", str(broken_map_path)])
+        check(proc.returncode == 1, f"check-refinement broken sovereignty must fail; got {proc.returncode}")
+        if proc.returncode == 1:
+            check("writeSovereigntyBroken" in proc.stdout,
+                  "check-refinement broken case must report writeSovereigntyBroken")
+
+        # check-migration: safe minor bump passes; breaking major bump fails.
+        mig_a = _deep(vbase)
+        mig_b = _deep(vbase)
+        for c in mig_b.get("portContracts", []):
+            if c.get("port") == "orders.api.prov":
+                c["minor"] = 3
+        mig_c = _deep(vbase)
+        for c in mig_c.get("portContracts", []):
+            if c.get("port") == "orders.api.prov":
+                c["major"] = 2
+                c["minor"] = 0
+        mig_a_path = _write("migration_a.json", mig_a)
+        mig_b_path = _write("migration_b_minor.json", mig_b)
+        mig_c_path = _write("migration_c_major.json", mig_c)
+        proc = run_cli(["check-migration", str(mig_a_path), str(mig_b_path)])
+        check(proc.returncode == 0, f"check-migration safe minor bump must pass; got {proc.returncode}: {proc.stdout[:300]} {proc.stderr[:200]}")
+        if proc.returncode == 0:
+            mrep = json.loads(proc.stdout)
+            check(mrep.get("accepted") is True and mrep.get("safe") is True and mrep.get("stepCount") == 1
+                  and mrep.get("stepIssues") == [], "check-migration safe envelope mismatch")
+        proc = run_cli(["check-migration", str(mig_a_path), str(mig_c_path)])
+        check(proc.returncode == 1, f"check-migration breaking major bump must fail; got {proc.returncode}")
+        if proc.returncode == 1:
+            mrep = json.loads(proc.stdout)
+            check(mrep.get("safe") is False and mrep.get("accepted") is False,
+                  "check-migration breaking envelope must report safe=false")
+            check("breakingContractChange" in proc.stdout,
+                  "check-migration breaking case must report breakingContractChange")
 
 
 def validate_examples() -> None:

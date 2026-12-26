@@ -41,6 +41,10 @@ def defaultAssessmentJson : Json :=
 def defaultLifecycleJson : Json :=
   Json.mkObj [("replacedBy", Json.null)]
 
+/-- Optional `digest` is defaulted for component artifact elements. -/
+def defaultComponentArtifactJson : Json :=
+  Json.mkObj [("digest", Json.null)]
+
 /-- Optional `rule` is defaulted for waiver elements. -/
 def defaultWaiverJson : Json :=
   Json.mkObj [("rule", Json.null)]
@@ -48,6 +52,10 @@ def defaultWaiverJson : Json :=
 /-- Optional approval metadata is defaulted for zone gateway elements. -/
 def defaultGatewayJson : Json :=
   Json.mkObj [("approver", Json.null), ("expiresAt", Json.null)]
+
+/-- Optional `compensatingConnector` is defaulted for connector protocol elements. -/
+def defaultConnectorProtocolJson : Json :=
+  Json.mkObj [("compensatingConnector", Json.null)]
 
 /-- Optional runtime observation metadata is defaulted for observation elements. -/
 def defaultObservationJson : Json :=
@@ -71,6 +79,8 @@ def normalizeArchitectureFields (j : Json) : Json :=
         | "lifecycle" => ("lifecycle", applyArrayTemplate 3 defaultLifecycleJson entry.2)
         | "waivers" => ("waivers", applyArrayTemplate 3 defaultWaiverJson entry.2)
         | "zoneGateways" => ("zoneGateways", applyArrayTemplate 3 defaultGatewayJson entry.2)
+        | "componentArtifacts" => ("componentArtifacts", applyArrayTemplate 3 defaultComponentArtifactJson entry.2)
+        | "connectorProtocols" => ("connectorProtocols", applyArrayTemplate 3 defaultConnectorProtocolJson entry.2)
         | _ => entry)
       Json.mkObj entries
   | other => other
@@ -211,6 +221,9 @@ def validateArchitectureKeys (ptr : String) (allowSchema : Bool) (j : Json) :
               | "lifecycle" => checkObjectArray (α := LifecycleRecord) p v
               | "migrations" => checkObjectArray (α := Migration) p v
               | "waivers" => checkObjectArray (α := Waiver) p v
+              | "declassifiers" => checkObjectArray (α := Declassifier) p v
+              | "connectorProtocols" => checkObjectArray (α := ConnectorProtocol) p v
+              | "attesters" => checkObjectArray (α := Attester) p v
               | _ => .ok ()
             step >>= fun _ => go rest
       go map.toList
@@ -222,7 +235,7 @@ def validateVariantArray (ptr : String) (j : Json) : Except String Unit :=
     match v with
     | .obj map =>
         match map.get? "architecture" with
-        | some arch => validateArchitectureKeys s!"{p}.architecture" false arch
+        | some arch => validateArchitectureKeys s!"{p}.architecture" true arch
         | none => pure ()
     | _ => pure ()) j
 
@@ -239,7 +252,7 @@ def validateTradeStudyKeys (ptr : String) (allowSchema : Bool) (j : Json) :
             let p := s!"{ptr}.{k}"
             let step : Except String Unit :=
               match k with
-              | "architecture" => validateArchitectureKeys p false v
+              | "architecture" => validateArchitectureKeys p true v
               | "options" => checkObjectArray (α := DesignOption) p v
               | "goalWeights" => checkObjectArray (α := GoalWeight) p v
               | "weightedOptions" => validateWeightedOptionArray p v
@@ -332,7 +345,13 @@ def parseBaselineJsonWith (allowUnknown : Bool) (input : String) :
   let json ← Json.parse input
   if !allowUnknown then
     checkObjectKeys (α := BaselineFile) "$" json
-  FromJson.fromJson? (mergeJsonFuel 3 (toJson ({} : BaselineFile)) json)
+  match json with
+  | .obj map =>
+      if !(map.toList.any (fun e => e.1 == "schemaVersion")) then
+        throw "missing required field at $.schemaVersion"
+      else
+        FromJson.fromJson? (mergeJsonFuel 3 (toJson ({} : BaselineFile)) json)
+  | _ => throw "baseline must be a JSON object"
 
 def parseBaselineJson (input : String) : Except String BaselineFile :=
   parseBaselineJsonWith false input

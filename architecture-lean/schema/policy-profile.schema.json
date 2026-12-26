@@ -46,6 +46,18 @@
       "type": "boolean",
       "default": false
     },
+    "requireInformationFlow": {
+      "type": "boolean",
+      "default": false
+    },
+    "requireProtocolSafety": {
+      "type": "boolean",
+      "default": false
+    },
+    "requireCryptographicAttestation": {
+      "type": "boolean",
+      "default": false
+    },
     "requireDeploymentDomains": {
       "type": "boolean",
       "default": false

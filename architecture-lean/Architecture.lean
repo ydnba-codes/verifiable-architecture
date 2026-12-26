@@ -16,6 +16,11 @@ import Architecture.Semantics.Quantitative
 import Architecture.Semantics.Governance
 import Architecture.Semantics.Runtime
 import Architecture.Semantics.Weighted
+import Architecture.Semantics.InformationFlow
+import Architecture.Semantics.Protocols
+import Architecture.Semantics.Refinement
+import Architecture.Semantics.Conformance
+import Architecture.Semantics.Attestation
 import Architecture.Semantics.Policy
 import Architecture.Specs.Evidence
 import Architecture.Specs.Governance
@@ -27,7 +32,13 @@ import Architecture.Specs.Weighted
 import Architecture.Specs.Runtime
 import Architecture.Specs.Validation
 import Architecture.Specs.Modules
+import Architecture.Specs.InformationFlow
+import Architecture.Specs.Protocols
+import Architecture.Specs.Refinement
+import Architecture.Specs.Conformance
+import Architecture.Specs.Attestation
 import Architecture.Specs.Policy
+import Architecture.Codegen.Emit
 import Architecture.IO.Json
 import Architecture.IO.Sha256
 import Architecture.Examples.Valid

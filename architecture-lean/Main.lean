@@ -4,6 +4,12 @@ open Architecture
 open Architecture.Examples
 
 def main : IO Unit := do
+  if !Architecture.IO.sha256VectorsOk then
+    IO.eprintln "error: SHA-256 NIST FIPS 180-4 test vectors FAILED"
+    IO.Process.exit 1
+  if !Architecture.hmacSha256VectorsOk then
+    IO.eprintln "error: HMAC-SHA256 RFC 4231 test vectors FAILED"
+    IO.Process.exit 1
   IO.println "Software Architecture Kernel — executable demo"
   IO.println "================================================"
   IO.println s!"kernel axioms: {repr (kernelAxioms.map KernelAxiom.label)}"
