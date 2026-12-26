@@ -18,7 +18,7 @@ The model does not represent service-mesh routing, regional cloud topology, serv
 
 The data layer records stores, store owners, writes, and reads. It requires each store to have one owner and one writer, and it can report reads made by components other than the owner. Security metadata can attach data classifications to stores and clearances to components, and the checker can report direct accesses where the clearance rank is lower than the classification rank.
 
-The model does not understand event schemas, topic ordering, delivery guarantees, idempotency, CQRS projections, saga compensation, transactions, isolation levels, consistency models, or data-mesh ownership rules. A `sync` or `async` connector label tells you the intended interaction style, not the protocol semantics.
+The model does not understand event schemas, topic ordering, delivery guarantees, idempotency enforcement at the broker, CQRS projections, saga compensation at runtime, transactions, isolation levels, consistency models, or data-mesh ownership rules. The `Protocols` layer does give the `sync`/`async` labels checkable semantics (idempotency for at-least-once async consumers, reverse-direction compensators, and synchronous call-graph cycles), but that is a check over the declared contract, not over a running broker.
 
 ## Ownership and governance
 
@@ -38,7 +38,37 @@ It does not compute SLOs, error budgets, probabilistic latency, availability per
 
 Security metadata includes trust zones, component-zone assignments, store classifications, component clearances, and zone gateways. A cross-zone connector needs an approved gateway with a declared principal approver and an expiry no earlier than the verification time. A connector that moves from a higher-trust zone to a lower-trust zone is rejected even if a boolean approval exists.
 
-This is a structural check over declared zones and classifications. It is not authentication, authorization, least-privilege enforcement, threat modeling, encryption verification, or transitive data-flow analysis. A direct declared read or write can be checked; an indirect flow through another component needs a richer model.
+This is a structural check over declared zones and classifications. It is not authentication, authorization, least-privilege enforcement, threat modeling, or encryption verification. The direct declared read/write checks are joined by the transitive information-flow layer described below, which reaches across connector hops and declassifiers; it is still reasoning over the declared model, not over real network traffic.
+
+## Transitive information flow and declassifiers
+
+The `InformationFlow` layer gives the checker what the zone model alone could not: an indirect-flow analysis. Starting from a component's clearance rank, the checker expands a bounded frontier across connector hops, and a connector crossing a rank boundary is only permitted when a declared declassifier applies to it. `declassifierBlocksRank` decides whether a declassifier justifies the downgrade, and it has an expiry, so an expired declassifier stops unblocking flows. `transitiveFlowViolations` reports stores reachable by transitive readers with too-low clearance, and `ifcPolicyOk` is the pass/fail entry point. The `Architecture.Specs.InformationFlow` module proves the executable frontier walk equivalent to a declarative reachability specification (`FlowReachesIn`, `FlowWalk`), including a bounded-search completeness theorem for declared models, and `ifcPolicyOk_eq_true_iff_nonInterference` connects a passing gate to a non-interference property.
+
+The guarantee is still over the declared graph. It does not observe real data movement, and a declassifier is trusted input: the model checks that it exists, applies, and has not expired, not that the classification change was justified by an external review.
+
+## Behavioral protocols and sync deadlock freedom
+
+The `Protocols` layer gives `sync` and `async` connector labels actual semantics. For `async` at-least-once connectors it requires the consumer contract to be idempotent. For sagas it checks that every compensation connector reverses the endpoints of the flow it compensates, so a compensator pointing at the wrong component is a finding. For synchronous calls it builds the call graph (`syncCallTargets`, `expandSync`, `syncReachableWithin`) and reports every component on a synchronous call cycle with `syncDeadlockComponents`, since a cycle of blocking calls is a deadlock. `protocolsOk` is the pass/fail entry point, and `Architecture.Specs.Protocols` proves it against declarative reachability and cycle specifications, again with bounded-search completeness.
+
+What stays outside: the model checks the declared interaction contract, not middleware behavior. Delivery guarantees in a real broker, retry storms, timeouts, and partial failure are outside the predicate; the checks say whether the declared protocol shape is safe, not whether a deployed message bus honors it.
+
+## Compositional refinement and migration safety
+
+The `Refinement` layer checks that a concrete architecture is a faithful refinement of an abstract one: every abstract component maps (`RefinementMap`, `IdMapping`), stores keep their sovereign owner, writes still respect the abstract write rules, and placements refine the abstract units. `refines` is the boolean verdict and `refinementIssues` the itemized list. On top of it, `safeMigrationStepIssues` checks that one expand-contract migration step never removes a port that the successor still requires, never breaks a port contract without a compatible bump, and never leaves a store's owner unmigrated; `safeMigrationPlan` chains such steps. `Architecture.Specs.Refinement` proves both directions, including `refines_preserves_write_sovereignty`.
+
+This checks the declared evolution path, not the deployed reality. A migration declared safe can still be executed badly; the model cannot see rollback scripts or database state.
+
+## Pure Lean HMAC-SHA256 attestation
+
+The `Attestation` layer verifies evidence signatures in pure Lean. `Architecture.Semantics.Attestation` implements HMAC-SHA256 over a canonical assessment payload (`canonicalAssessmentPayload`, `hmacSha256Hex`) and the SHA-256 envelope format, both exercised against the standard test vectors by `hmacSha256VectorsOk` and the SHA-256 vector tests in `Architecture.IO.Sha256`. `attesterFor` resolves a declared attester by issuer, `assessmentSignatureValid` recomputes the signature and compares it, and `attestationsOk` is the gate-level entry point wired into `PolicyProfile.verified`. `Architecture.Specs.Attestation` supplies the lookup, validity, and `attestationsOk_eq_true_iff` specifications.
+
+This is symmetric-key verification over declared attesters with keys supplied at verification time. It is not asymmetric Ed25519 or Sigstore verification (an external verifier is still required for those), and the checker does not prove that the key holder is honest or that the evidence collector is trustworthy.
+
+## Downward compilation, extraction, conformance, and synthesis
+
+`Architecture.Codegen.Emit` is a pure, gate-enforced downward compiler: `emitArtifacts` turns a model into Kubernetes `NetworkPolicy`/`Deployment` manifests, SQL single-writer RBAC DDL, TypeScript and Rust port scaffolds, OpenAPI 3.1 stubs, and fitness-harness specs, and `emitChecked` refuses input that has not passed validation. Theorems such as `emit_all_k8s_network_policies` and `emit_all_sql_store_sovereignty` prove that emitted artifacts carry the security-relevant annotations. The CLI `emit` command refuses to write when the selected policy gate rejects the model.
+
+Outside Lean, `tools/extractors/` are deterministic, zero-dependency Python tools that extract code, SQL, Kubernetes, and OpenAPI facts into architecture JSON, which `check-conformance` then compares against a spec (`Architecture.Semantics.Conformance.conforms`, `conformanceReport`, with conformance-drift theorems). `tools/synthesizer/synthesize.py` synthesizes placements and gateways with a Pareto frontier and a CEGIS loop that repairs constraint violations until `architecture-check` accepts the result. The extractors are honest parsing, not verified compilation: their output is checked, not trusted, and the synthesizer's candidate is verified by the gate, not proven optimal. The checker itself still does not read source code or IaC directly.
 
 ## Quantitative checks and trade studies
 
@@ -52,4 +82,4 @@ The general model can be reused in specialized settings by encoding domain facts
 
 ## The boundary in one sentence
 
-The checker works over a finite architecture description and the evidence you attach to it. It can check structural rules, configurable policy, recorded evidence consistency, trade-study relationships, and supplied runtime observations. Everything outside that description remains outside the guarantee.
+The checker works over a finite architecture description and the evidence you attach to it. It can check structural rules, transitive information flow and declassifiers, protocol shape and synchronous deadlock cycles, refinement and migration safety, HMAC-SHA256 and SHA-256-envelope attestation against declared attesters, and configurable policy, recorded evidence consistency, trade-study relationships, and supplied runtime observations. It can compile a gate-accepted model downward into checked artifacts, and it can conformance-check facts extracted by the external tools. It does not authenticate telemetry, verify asymmetric signatures, or read source code itself. Everything outside that description remains outside the guarantee. Deep dives: [Mathematical Foundations](09-mathematical-foundations.md), [Information Flow, Protocols, and Evolution](10-information-flow-protocols-and-evolution.md), [Cryptography, Codegen, and Conformance](11-cryptography-codegen-and-conformance.md), and [Synthesizer and Architecture Walkthrough](12-synthesizer-and-architecture-walkthrough.md).

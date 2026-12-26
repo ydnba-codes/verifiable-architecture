@@ -22,25 +22,30 @@ The schemas live under `schema/` and use JSON Schema Draft 2020-12. Every object
 
 Four more schemas describe CLI output. `architecture-report.schema.json`, `trade-report.schema.json`, and `reconcile-report.schema.json` cover the successful report envelopes. `error.schema.json` covers the error envelope written to stderr.
 
-The schema for `Assessment` marks `expiresAt`, `observed`, `observedUnit`, `artifactDigest`, `commit`, `issuer`, and `signature` as optional. Strict policy requires expiry and the digest, commit, and issuer fields. The optional signature field is part of the interchange shape, but the CLI does not verify it.
+The schema for `Assessment` marks `expiresAt`, `observed`, `observedUnit`, `artifactDigest`, `commit`, `issuer`, and `signature` as optional. Strict policy requires expiry and the digest, commit, and issuer fields. Verified policy additionally verifies `signature` against declared `attesters`. The model also has optional `declassifiers`, `connectorProtocols`, and `attesters` arrays.
 
 `scripts/check_schemas.py` is an independent validator. It checks the schemas, validates the example fixtures, runs the compiled CLI, and validates the reports, errors, baselines, policies, and output formats that come back. It has no third-party Python dependencies.
 
 ## The command line
 
-The binary is called `architecture-check`. Every gate command takes a file and a trusted time.
+The binary is called `architecture-check`. Every gate and emit command takes a file and a trusted time.
 
 ```text
 architecture-check validate-architecture FILE --as-of UNIX [options]
 architecture-check validate-trade FILE --as-of UNIX [options]
 architecture-check reconcile-architecture FILE OBSERVATIONS --as-of UNIX [options]
+architecture-check emit FILE --as-of UNIX --out-dir DIR [options]
+architecture-check check-conformance SPEC_FILE EXTRACTED_FILE [options]
+architecture-check check-refinement CONCRETE_FILE ABSTRACT_FILE MAP_FILE [options]
+architecture-check check-migration FILE1 FILE2 [FILE3 ...] [options]
+architecture-check sign-evidence FILE --key SECRET [options]
 ```
 
-The package also provides `show-policy`, `init`, `explain`, `--help`, and `--version`. The file argument can be `-` to read from stdin. Flags can appear before or after the file.
+The package also provides `show-policy`, `init`, `explain CODE | --list`, `--help`, and `--version`. The file argument can be `-` to read from stdin. Flags can appear before or after the file.
 
 `--as-of` is not optional for gate and reconcile commands. Its value replaces the `asOf` field inside the model before any freshness check runs. Use the runner's clock in CI, not a timestamp copied from the file. If the model is a fixture with historical timestamps, pass the matching time explicitly, such as `--as-of 100`.
 
-The policy options are `--minimal`, `--standard`, `--strict`, `--profile NAME`, and `--policy FILE`. The first three choose a built-in preset. `--policy` loads a partial JSON policy overlaid on the standard profile. A custom policy cannot be combined with a preset flag because it already starts from the standard profile.
+The policy options are `--minimal`, `--standard`, `--strict`, `--verified`, `--profile NAME`, and `--policy FILE`. The first four choose a built-in preset. `--verified` extends strict with `requireInformationFlow`, `requireProtocolSafety`, and `requireCryptographicAttestation`. `--policy` loads a partial JSON policy overlaid on the standard profile. A custom policy cannot be combined with a preset flag because it already starts from the standard profile.
 
 The output options are `--format` and `--output`. `--format json` is the default and produces a compact machine report with a deterministic key order. `--format pretty` prints a grouped text summary for a terminal. `--format sarif` emits SARIF 2.1.0 for `validate-architecture`, suitable for code scanning. `--format junit` emits a JUnit testsuite with one testcase and failure details. `--output FILE` writes the selected format to a file instead of stdout.
 
@@ -81,7 +86,7 @@ The underlying `ArchitectureGateReport` contains `profile`, `architectureValid`,
 
 `show-policy` prints a resolved policy profile as JSON. You can use it to inspect what `--minimal`, `--standard`, or `--strict` actually enables, or as a starting point for a custom policy file.
 
-`explain CODE` prints a short remediation note for common codes such as `selfConnector`, `unauthorizedCrossZone`, `unboundEvidence`, `coverageShortfall`, `missingPlacement`, `staleObservation`, and `conflictingObservation`.
+`explain CODE` prints a short remediation note for common codes such as `selfConnector`, `unauthorizedCrossZone`, `unboundEvidence`, `coverageShortfall`, `missingPlacement`, `staleObservation`, `conflictingObservation`, `transitiveFlowViolation`, `protocolViolation`, and `unverifiedAttestation`. `explain --list` prints every supported code (policy rules, validation kinds, kernel axioms, diagnostics, runtime issues, trade-study problems, conformance/refinement/migration issues, and CLI errors) one per line and exits `0`.
 
 ## Runtime reconciliation
 
@@ -126,6 +131,8 @@ A `PolicyProfile` is a record of flags and minimum counts. The three presets are
 
 `strict` enables the remaining policy checks. It requires connector contracts, forbids self-connectors, checks cross-owner reads, requires deployment domains and replica coverage, enables security policy, requires quantitative targets, rejects deprecated components without replacements and incomplete migrations, requires option variants for trade studies, and asks for metadata coverage. It also enables evidence expiry and evidence binding checks. The minimum counts rise to one decision and two trade options.
 
+`verified` starts from `strict` and adds `requireInformationFlow`, `requireProtocolSafety`, and `requireCryptographicAttestation`. Information-flow control propagates taint from classified stores through components and multi-hop `sync`/`async` connectors, admitting an expired-approval-free `Declassifier` on a connector to downgrade classification. Protocol safety requires idempotent `atLeastOnce` async connectors, endpoint-reversing saga compensators, and acyclic synchronous call graphs. Attestation requires each assessment's `issuer` to resolve to a declared `Attester` with a matching `hmac-sha256` or `sha256-envelope` signature. The corresponding findings are `transitiveFlowViolation`, `protocolViolation`, and `unverifiedAttestation`.
+
 The profile fields are all booleans except the count fields. The schema in `schema/policy-profile.schema.json` lists them with defaults. A policy file is partial; omitted fields inherit from `PolicyProfile.standard`. For example:
 
 ```json
@@ -163,6 +170,16 @@ A baseline lets a legacy repository adopt the gate without fixing every existing
 
 Kernel violations remain blocking even with a baseline. The baseline is a CLI feature that stores fingerprints of findings; it is not a kernel rule. That keeps the Lean gate semantics small and puts the adoption workflow in the tool where it can be inspected and tested.
 
+## Verification, generation, evolution, and signing commands
+
+`emit FILE --as-of UNIX --out-dir DIR [--target k8s|sql|typescript|rust|openapi|tests|all]` compiles only a gate-accepted architecture downward. It emits Kubernetes `NetworkPolicy` and `Deployment` manifests (with `topologySpreadConstraints` and `podAntiAffinity`), SQL single-writer RBAC DDL, TypeScript/Rust port scaffolds, OpenAPI 3.1 stubs, and fitness-harness specs. `--policy`/`--minimal`/`--standard`/`--strict`/`--verified` choose the acceptance gate.
+
+`check-conformance SPEC_FILE EXTRACTED_FILE` compares extracted code/IaC facts with a verified spec, reporting undeclared components, module dependencies, store writes/reads, ports, and contract version drift. `check-refinement CONCRETE_FILE ABSTRACT_FILE MAP_FILE` checks write-sovereignty preservation under a refinement mapping. `check-migration FILE1 FILE2 [FILE3 ...]` checks each expand-contract step for breaking port removals, breaking contract changes, and unmigrated store ownership changes.
+
+`sign-evidence FILE --key SECRET [--algorithm hmac-sha256|sha256-envelope] [--output FILE]` writes the architecture with every assessment's `signature` set using the pure Lean HMAC-SHA256 or SHA-256 envelope implementation. To pass `--verified`, also declare matching `attesters` entries (`id`, `publicKey`, `algorithm`).
+
+Two zero-dependency Python tools at the repository root support the workflow. `tools/extractors/extract_all.py --repo DIR --out FILE [--k8s PATH] [--openapi PATH] [--observations-out FILE] [--as-of UNIX]` extracts Python/TypeScript/Rust/Go code facts, SQL and annotations, Kubernetes YAML, and OpenAPI 3.x. `tools/synthesizer/synthesize.py --requirements FILE --out FILE [--verify-with BINARY] [--profile strict|standard|minimal] [--max-iters N] [--report-out FILE]` runs a backtracking CSP placement and gateway synthesizer with Pareto-frontier analysis and an optional CEGIS loop against `architecture-check`.
+
 ## Limits of this layer
 
-Evidence binding fields and gateway approvers are declared metadata. The CLI checks presence and consistency; it does not verify cryptographic signatures or recompute artifact digests. Custom policy files configure existing predicates; adding a new predicate requires a Lean change. Trade-study gates check trade-study problems and variant/option coverage, not every architecture-layer policy on the embedded architecture. There are no source, IaC, OpenAPI, C4, or Backstage importers. JSON and CLI behavior are covered by tests, not by a general Lean round-trip proof.
+Evidence binding fields and gateway approvers are declared metadata. Under `--verified`, the CLI verifies symmetric HMAC-SHA256 and SHA-256 envelope signatures against declared attesters, but it does not verify asymmetric Ed25519/Sigstore signatures or recompute artifact digests. Custom policy files configure existing predicates; adding a new predicate requires a Lean change. Trade-study gates check trade-study problems and variant/option coverage, not every architecture-layer policy on the embedded architecture. Source extraction lives in the optional Python tools, not in the Lean library; there are no built-in C4 or Backstage importers. JSON and CLI behavior are covered by tests, not by a general Lean round-trip proof.
